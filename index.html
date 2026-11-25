@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Energiegebiedsprofielen Nederland</title>
+<style>
+:root{
+  color-scheme: light;
+  --page:#eef2f2; --surface:#ffffff; --surface-2:#f6f9f9; --tint:#e4f3f2;
+  --ink:#1f2f3c; --ink-2:#4b5964; --muted:#7d8a92;
+  --line:#dbe4e5; --grid:#eaf0f0;
+  --teal:#017e84; --teal-ink:#015c60;
+  --s1:#0072b2; --s2:#d55e00; --s3:#009e73;
+  --sea:#dde8ea;
+  --shadow:0 1px 2px rgba(31,47,60,.05), 0 10px 30px -24px rgba(31,47,60,.5);
+  --radius:10px;
+}
+@media (prefers-color-scheme: dark){
+  :root{
+    color-scheme: dark;
+    --page:#0f1416; --surface:#171d1f; --surface-2:#1d2426; --tint:#12302f;
+    --ink:#eef3f3; --ink-2:#b6c2c5; --muted:#879499;
+    --line:#293234; --grid:#232b2d;
+    --teal:#28a9ac; --teal-ink:#9fdedd;
+    --s1:#2f92d4; --s2:#ef7c2b; --s3:#1fbb8e;
+    --sea:#141a1c;
+    --shadow:0 1px 2px rgba(0,0,0,.5), 0 10px 30px -24px rgba(0,0,0,1);
+  }
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{height:100%}
+body{margin:0; background:var(--page); color:var(--ink); display:flex; flex-direction:column;
+  font-family:"Lato", system-ui, -apple-system, "Segoe UI", sans-serif; font-size:14px; line-height:1.5;
+  -webkit-font-smoothing:antialiased}
+.mono{font-family:"IBM Plex Mono", ui-monospace, Consolas, monospace}
+
+/* ---- bovenbalk ---- */
+.top{display:flex; align-items:center; gap:10px 18px; flex-wrap:wrap; padding:10px 16px;
+  background:var(--surface); border-bottom:1px solid var(--line)}
+.brand{display:flex; flex-direction:column; line-height:1.2; margin-right:6px}
+.brand b{font-size:15px}
+.brand span{font-size:12px; color:var(--muted)}
+.grp{display:flex; align-items:center; gap:8px}
+.grp > label{font-size:12px; color:var(--muted)}
+.seg{display:inline-flex; background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:2px}
+.seg button{border:0; background:transparent; color:var(--ink-2); font:inherit; font-size:13px; padding:4px 10px;
+  border-radius:6px; cursor:pointer; white-space:nowrap}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--surface); color:var(--teal-ink); box-shadow:var(--shadow);
+  font-weight:600}
+.seg button:disabled{opacity:.4; cursor:not-allowed}
+select, input[type=search]{font:inherit; font-size:13px; color:var(--ink); background:var(--surface-2);
+  border:1px solid var(--line); border-radius:8px; padding:5px 8px}
+input[type=search]{width:240px}
+.spacer{flex:1}
+
+/* ---- hoofdindeling ---- */
+main{flex:1; display:flex; min-height:0}
+.kaart{position:relative; flex:1; min-width:0; background:var(--sea)}
+.kaart canvas{position:absolute; inset:0; width:100%; height:100%; display:block}
+#ov{pointer-events:none}
+#map{cursor:grab}
+#map.drag{cursor:grabbing}
+.paneel{width:min(560px, 46vw); flex:none; overflow:auto; background:var(--surface); border-left:1px solid var(--line);
+  padding:16px 18px 24px}
+
+.legenda{position:absolute; left:12px; bottom:12px; background:var(--surface); border:1px solid var(--line);
+  border-radius:var(--radius); box-shadow:var(--shadow); padding:8px 10px; font-size:12px; max-width:280px}
+.legenda h4{margin:0 0 6px; font-size:12px; font-weight:600}
+.legenda .rij{display:flex; align-items:center; gap:8px; color:var(--ink-2); line-height:1.35}
+.legenda .sw{width:16px; height:11px; border-radius:2px; flex:none}
+.legenda .nd{background:repeating-linear-gradient(135deg, var(--line) 0 2px, transparent 2px 5px);
+  border:1px solid var(--line)}
+.zoomk{position:absolute; right:12px; top:12px; display:flex; flex-direction:column; gap:4px}
+.zoomk button{width:30px; height:30px; border:1px solid var(--line); background:var(--surface); color:var(--ink);
+  border-radius:8px; font-size:16px; cursor:pointer; box-shadow:var(--shadow)}
+.tip{position:absolute; pointer-events:none; background:var(--surface); border:1px solid var(--line);
+  border-radius:8px; box-shadow:var(--shadow); padding:6px 9px; font-size:12px; white-space:nowrap; z-index:5}
+.tip b{font-weight:600}
+.tip .sub{color:var(--muted)}
+.laden{position:absolute; left:50%; top:14px; transform:translateX(-50%); background:var(--surface);
+  border:1px solid var(--line); border-radius:20px; padding:4px 14px; font-size:12px; color:var(--ink-2);
+  box-shadow:var(--shadow)}
+
+/* ---- profielpaneel ---- */
+.leeg{color:var(--muted); padding:30px 4px}
+.leeg b{color:var(--ink)}
+.kop h2{margin:0; font-size:19px; line-height:1.25}
+.kop .sub{color:var(--muted); font-size:12.5px}
+.kop .terug{float:right; margin-left:10px}
+.kc{display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:14px 0}
+.kc div{background:var(--surface-2); border:1px solid var(--line); border-radius:8px; padding:7px 9px}
+.kc span{display:block; font-size:11px; color:var(--muted); line-height:1.25}
+.kc b{display:block; font-size:15px; font-weight:600; margin-top:2px; white-space:nowrap}
+.ctlrij{display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; margin:8px 0}
+.ctlrij > span{font-size:12px; color:var(--muted); min-width:58px}
+.chartbox{position:relative; margin-top:6px; border:1px solid var(--line); border-radius:var(--radius); background:var(--surface)}
+.chartbox canvas{display:block; width:100%; height:320px; cursor:crosshair}
+.chartbar{display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:8px}
+.chartbar button, .knop{font:inherit; font-size:12.5px; border:1px solid var(--line); background:var(--surface-2);
+  color:var(--ink); border-radius:7px; padding:4px 10px; cursor:pointer}
+.chartbar .hint{font-size:11.5px; color:var(--muted); margin-left:auto}
+.leg{display:flex; gap:14px; flex-wrap:wrap; font-size:12.5px; color:var(--ink-2); margin:10px 0 2px}
+.leg span{display:inline-flex; align-items:center; gap:6px}
+.leg i{width:14px; height:3px; border-radius:2px; display:inline-block}
+.ctip{position:absolute; pointer-events:none; background:var(--surface); border:1px solid var(--line); border-radius:8px;
+  box-shadow:var(--shadow); padding:6px 9px; font-size:12px; white-space:nowrap; z-index:5}
+.ctip .t{color:var(--muted); margin-bottom:2px}
+.ctip .r{display:flex; align-items:center; gap:6px}
+.ctip i{width:10px; height:3px; border-radius:2px; display:inline-block}
+.noot{font-size:12px; color:var(--muted); margin-top:14px; border-top:1px solid var(--line); padding-top:10px}
+.noot p{margin:0 0 6px}
+.warn{font-size:12px; color:var(--ink-2); background:var(--tint); border-radius:8px; padding:6px 10px; margin:8px 0}
+@media (max-width: 900px){
+  main{flex-direction:column}
+  .kaart{min-height:55vh}
+  .paneel{width:auto; border-left:0; border-top:1px solid var(--line)}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><b>Energiegebiedsprofielen</b><span>Nederland · 1 okt 2025 – 30 sep 2026 · netbeheerders (EDSN)</span></div>
+  <div class="grp"><label>Laag</label>
+    <div class="seg" id="lagen">
+      <button data-laag="buurt">Buurten</button><button data-laag="gemeente">Gemeenten</button>
+      <button data-laag="res">RES-regio's</button><button data-laag="provincie">Provincies</button>
+    </div>
+  </div>
+  <div class="grp"><label>Kleur naar</label>
+    <select id="drager" aria-label="Drager">
+      <option value="af">Elektriciteit · afname</option>
+      <option value="inv">Elektriciteit · invoeding</option>
+      <option value="net">Elektriciteit · netto</option>
+      <option value="gas">Gas · afname</option>
+    </select>
+    <div class="seg" id="maat"><button data-maat="jaar">Jaarverbruik</button><button data-maat="piek">Piek</button></div>
+  </div>
+  <div class="spacer"></div>
+  <input type="search" id="zoek" list="zoeklijst" placeholder="Zoek gebied in deze laag…" autocomplete="off">
+  <datalist id="zoeklijst"></datalist>
+</header>
+<main>
+  <section class="kaart" id="kaart">
+    <canvas id="map"></canvas><canvas id="ov"></canvas>
+    <div class="zoomk"><button id="zin" title="Inzoomen">+</button><button id="zuit" title="Uitzoomen">−</button>
+      <button id="zhel" title="Heel Nederland">⌂</button></div>
+    <div class="legenda" id="legenda"></div>
+    <div class="tip" id="tip" hidden></div>
+    <div class="laden" id="laden" hidden>Laden…</div>
+  </section>
+  <aside class="paneel" id="paneel">
+    <div class="leeg" id="leeg">
+      <p><b>Klik op een gebied</b> om zijn profielen te zien.</p>
+      <p>Slepen verschuift de kaart, scrollen zoomt. Kies bovenin de laag en waarnaar de kaart gekleurd wordt.</p>
+    </div>
+    <div id="prof" hidden>
+      <div class="kop">
+        <button class="knop terug" id="pTerug" hidden title="Terug naar het totaal van Nederland (Esc)">← Heel Nederland</button>
+        <h2 id="pNaam"></h2><div class="sub" id="pSub"></div>
+      </div>
+      <div class="kc" id="pKc"></div>
+      <div id="pWarn"></div>
+      <div class="ctlrij"><span>Drager</span>
+        <div class="seg" id="pDrager"><button data-v="elk">Elektriciteit</button><button data-v="gas">Gas</button></div>
+        <div class="seg" id="pReeks"><button data-v="afinv">Afname en invoeding</button><button data-v="net">Netto</button></div>
+        <div class="seg" id="pEenh"><button data-v="m3">m³/u</button><button data-v="kw">kW</button></div>
+      </div>
+      <div class="ctlrij"><span>Weergave</span>
+        <div class="seg" id="pWeerg">
+          <button data-v="kw">Kwartier</button><button data-v="uur">Uur</button><button data-v="dgem">Daggemiddelde</button>
+          <button data-v="dpiek">Dagpiek</button><button data-v="ldc">Duurkromme</button>
+        </div>
+      </div>
+      <div class="leg" id="pLeg"></div>
+      <div class="chartbox" id="chartbox"><canvas id="chart"></canvas><div class="ctip" id="ctip" hidden></div></div>
+      <div class="chartbar">
+        <button id="cHeel">Hele jaar</button><button id="cPiek">Piekweek</button>
+        <select id="cMaand" aria-label="Maand"></select>
+        <button id="cCsv">CSV</button>
+        <span class="hint" id="cHint">Sleep in de grafiek om in te zoomen · dubbelklik = hele jaar</span>
+      </div>
+      <div class="noot">
+        <p><b>Bron.</b> Energiegebiedsprofielen per buurt van de gezamenlijke netbeheerders (data.partnersinenergie.nl).
+          Grootverbruik is gemeten (telemetrie); kleinverbruik is berekend uit jaarvolumes per aansluiting × standaard
+          profielfracties met een regionaal weersignaal. De vorm binnen een dag is voor kleinverbruik dus niet lokaal gemeten.</p>
+        <p>Gemeenten, RES-regio's en provincies zijn de som van hun buurten per kwartier; hun piek is de gelijktijdige piek.
+          Gas is per uur (geen kwartierwaarden). Gas in kW: 8,79 kWh/m³. Tijden in Nederlandse tijd.</p>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script>
+(function(){
+"use strict";
+
+/* ================================================================ basis */
+var LAAGNAAM = {buurt:"Buurt", gemeente:"Gemeente", res:"RES-regio", provincie:"Provincie", nl:"Heel Nederland"};
+var GAS_KWH = 8.79;
+var SPRONG_GRENS = 3;                       /* gas laatste week mei / eerste week juni */
+var SPRONG_T = Date.UTC(2026, 5, 1, 4);     /* gasdag 1 juni 2026 06:00 NL */
+var MAAND = ["jan","feb","mrt","apr","mei","jun","jul","aug","sep","okt","nov","dec"];
+var $ = function(id){ return document.getElementById(id); };
+var css = function(v){ return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); };
+var nf = function(d){ return new Intl.NumberFormat("nl-NL", {maximumFractionDigits:d, minimumFractionDigits:d}); };
+var NF0 = nf(0), NF1 = nf(1), NF2 = nf(2);
+
+function fmtNum(v){
+  if(v == null || v !== v) return "–";
+  var a = Math.abs(v);
+  return (a >= 100 ? NF0 : a >= 10 ? NF1 : NF2).format(v);
+}
+/* energie in MWh -> passende eenheid */
+function fmtMWh(v){
+  if(v == null || v !== v) return "–";
+  var a = Math.abs(v);
+  if(a >= 1e6) return fmtNum(v/1e6) + " TWh";
+  if(a >= 1e3) return fmtNum(v/1e3) + " GWh";
+  if(a >= 1) return fmtNum(v) + " MWh";
+  return fmtNum(v*1000) + " kWh";
+}
+function fmtKW(v){
+  if(v == null || v !== v) return "–";
+  var a = Math.abs(v);
+  if(a >= 1e6) return fmtNum(v/1e6) + " GW";
+  if(a >= 1e3) return fmtNum(v/1e3) + " MW";
+  return fmtNum(v) + " kW";
+}
+function fmtM3(v){
+  if(v == null || v !== v) return "–";
+  var a = Math.abs(v);
+  if(a >= 1e9) return fmtNum(v/1e9) + " mld m³";
+  if(a >= 1e6) return fmtNum(v/1e6) + " mln m³";
+  if(a >= 1e3) return fmtNum(v/1e3) + " dzd m³";
+  return fmtNum(v) + " m³";
+}
+function fmtM3h(v){ return (v == null || v !== v) ? "–" : (Math.abs(v) >= 1e3 ? fmtNum(v/1e3) + " dzd m³/u" : fmtNum(v) + " m³/u"); }
+
+/* Nederlandse tijd: UTC + 1 u, in zomertijd + 2 u */
+var Z1a = Date.UTC(2025,2,30,1), Z1b = Date.UTC(2025,9,26,1), Z2a = Date.UTC(2026,2,29,1), Z2b = Date.UTC(2026,9,25,1);
+function off(t){ return ((t >= Z1a && t < Z1b) || (t >= Z2a && t < Z2b)) ? 7200000 : 3600000; }
+function loc(t){ return new Date(t + off(t)); }      /* lees met getUTC* */
+function p2(n){ return n < 10 ? "0" + n : "" + n; }
+function fmtTijd(t, metUur){
+  var d = loc(t), s = d.getUTCDate() + " " + MAAND[d.getUTCMonth()] + " " + d.getUTCFullYear();
+  return metUur ? s + " " + p2(d.getUTCHours()) + ":" + p2(d.getUTCMinutes()) : s;
+}
+
+/* ================================================================ kleuren */
+function donker(){ return !!(window.matchMedia && matchMedia("(prefers-color-scheme: dark)").matches); }
+function hex2rgb(h){ h = h.replace("#",""); return [0,2,4].map(function(k){ return parseInt(h.substr(k,2),16); }); }
+function rampAt(stops, f){
+  f = Math.max(0, Math.min(1, f));
+  var p = f*(stops.length-1), k = Math.min(stops.length-2, Math.floor(p)), t = p-k, A = stops[k], B = stops[k+1];
+  return "rgb(" + Math.round(A[0]+(B[0]-A[0])*t) + "," + Math.round(A[1]+(B[1]-A[1])*t) + "," + Math.round(A[2]+(B[2]-A[2])*t) + ")";
+}
+function ramps(){
+  var dk = donker();
+  return {
+    seq:(dk ? ["#1d2426","#173f3f","#1d6564","#2b8e8c","#5ebbb8","#aee6e3"]
+            : ["#eef6f5","#c3e4e1","#84c6c2","#3e9e9b","#0f797d","#0a4e52"]).map(hex2rgb),
+    div:(dk ? ["#6aa6e0","#2f5878","#2c3335","#7a5330","#ec9a50"]
+            : ["#2166ac","#92b8da","#e9ecec","#e3a56c","#b35806"]).map(hex2rgb),
+    nd: dk ? "#3a4446" : "#d3dbdd"
+  };
+}
+
+/* ================================================================ toestand */
+var S = { laag:"gemeente", drager:"af", maat:"jaar", sel:null, hover:null };
+var L = {};                 /* per laag: {meta, feats, byCode, bbox} */
+var TIJD = null;
+var V = { cx:155000, cy:463000, s:0.002 };   /* RD-midden en px per meter */
+var KLASSEN = null;
+
+function laad(url){ return fetch(url).then(function(r){ if(!r.ok) throw new Error(url + ": " + r.status); return r; }); }
+
+function laadLaag(laag){
+  if(L[laag]) return L[laag].p;
+  var o = {};
+  L[laag] = o;
+  o.p = Promise.all([laad("data/" + laag + "_meta.json").then(function(r){ return r.json(); }),
+                     laag === "nl" ? Promise.resolve({bbox:null, features:[]})      /* NL-totaal: geen eigen kaartvlak */
+                                   : laad("data/" + laag + "_geo.json").then(function(r){ return r.json(); })])
+    .then(function(x){
+      var meta = x[0], geo = x[1], idx = {};
+      meta.codes.forEach(function(c, i){ idx[c] = i; });
+      o.meta = meta; o.bbox = geo.bbox; o.byCode = {};
+      o.feats = geo.features.map(function(f){
+        var p = new Path2D(), x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        f.r.forEach(function(r){
+          var x = r[0], y = r[1];
+          p.moveTo(x, y);
+          if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
+          for(var k = 2; k < r.length; k += 2){
+            x += r[k]; y += r[k+1]; p.lineTo(x, y);
+            if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
+          }
+          p.closePath();
+        });
+        var ft = { c:f.c, i:idx[f.c], p:p, b:[x0, y0, x1, y1] };
+        o.byCode[f.c] = ft;
+        return ft;
+      });
+      return o;
+    });
+  return o.p;
+}
+
+/* ================================================================ kaart: klassen */
+var KEY = { af:["af","afp"], inv:["inv","invp"], net:["net","netp"], gas:["gas","gasp"] };
+function waarden(){
+  var o = L[S.laag];
+  if(!o || !o.meta) return null;
+  return o.meta.stats[KEY[S.drager][S.maat === "jaar" ? 0 : 1]];
+}
+function fmtWaarde(v){
+  var jaar = S.maat === "jaar";
+  if(S.drager === "gas") return jaar ? fmtM3(v) : fmtM3h(v);
+  return jaar ? fmtMWh(v) : fmtKW(v);
+}
+function rond2(v){
+  if(!v) return 0;
+  var e = Math.pow(10, Math.floor(Math.log10(Math.abs(v))) - 1);
+  return Math.round(v / e) * e;
+}
+function kwantielen(arr, n){
+  var s = arr.slice().sort(function(a, b){ return a - b; }), g = [];
+  for(var k = 1; k < n; k++){
+    var b = rond2(s[Math.min(s.length - 1, Math.floor(k * s.length / n))]);
+    if(!g.length || b > g[g.length - 1]) g.push(b);
+  }
+  return g;
+}
+function maakKlassen(){
+  var v = waarden(), R = ramps();
+  if(!v){ KLASSEN = null; return; }
+  var pos = [], neg = [];
+  v.forEach(function(x){ if(x != null){ if(x < 0) neg.push(x); else pos.push(x); } });
+  var kl = [];
+  var divergent = S.drager === "net" && S.maat === "jaar" && neg.length > 0;
+  if(divergent){
+    var gn = neg.length >= 6 ? kwantielen(neg, 3) : [];
+    var gr = [-Infinity].concat(gn, [0]);
+    for(var i = 0; i < gr.length - 1; i++)
+      kl.push({lo:gr[i], hi:gr[i+1], col:rampAt(R.div, 0.05 + 0.35 * i / Math.max(1, gr.length - 2))});
+  }
+  var gp = pos.length ? kwantielen(pos, 7) : [];
+  var grp = [divergent ? 0 : -Infinity].concat(gp, [Infinity]);
+  for(var j = 0; j < grp.length - 1; j++){
+    var f = j / Math.max(1, grp.length - 2);
+    kl.push({lo:grp[j], hi:grp[j+1], col: divergent ? rampAt(R.div, 0.6 + 0.4 * f) : rampAt(R.seq, 0.12 + 0.88 * f)});
+  }
+  KLASSEN = { kl:kl, nd:R.nd, v:v };
+}
+function kleur(i){
+  if(!KLASSEN || i == null) return KLASSEN ? KLASSEN.nd : "#ccc";
+  var x = KLASSEN.v[i];
+  if(x == null) return KLASSEN.nd;
+  var kl = KLASSEN.kl;
+  for(var k = 0; k < kl.length; k++) if(x < kl[k].hi) return kl[k].col;
+  return kl[kl.length - 1].col;
+}
+function tekenLegenda(){
+  var el = $("legenda");
+  if(!KLASSEN){ el.innerHTML = ""; return; }
+  var DR = {af:"elektriciteitsafname", inv:"elektriciteitsinvoeding", net:"netto elektriciteit", gas:"gasafname"};
+  var PER = {buurt:"buurt", gemeente:"gemeente", res:"RES-regio", provincie:"provincie"};
+  var titel = (S.maat === "jaar" ? "Jaartotaal " : "Piek ") + DR[S.drager];
+  if(S.drager === "net" && S.maat === "piek") titel = "Hoogste netto afname (piek)";
+  var h = "<h4>" + titel + " per " + PER[S.laag] + "</h4>";
+  KLASSEN.kl.forEach(function(k){
+    var lo = k.lo === -Infinity ? null : k.lo, hi = k.hi === Infinity ? null : k.hi;
+    var t = lo == null ? "< " + fmtWaarde(hi) : hi == null ? "≥ " + fmtWaarde(lo) : fmtWaarde(lo) + " – " + fmtWaarde(hi);
+    h += '<div class="rij"><span class="sw" style="background:' + k.col + '"></span><span class="mono">' + t + "</span></div>";
+  });
+  h += '<div class="rij"><span class="sw nd"></span><span>geen gegevens</span></div>';
+  if(S.drager === "net" && S.maat === "jaar") h += '<div class="rij" style="margin-top:4px;color:var(--muted)">blauw = per saldo teruglevering</div>';
+  if(S.drager === "gas"){
+    var sp = L[S.laag].meta.stats.gsprong, n = 0;
+    sp.forEach(function(x){ if(x != null && x > SPRONG_GRENS) n++; });
+    if(n) h += '<div class="rij" style="margin-top:6px;color:var(--ink-2);white-space:normal">⚠ ' + NF0.format(n) +
+      " gebieden met een sprong in de bron op 1 juni 2026: gas vóór juni is daar veel te hoog (grootverbruik: glastuinbouw, bedrijven, instellingen).</div>";
+  }
+  el.innerHTML = h;
+}
+
+/* ================================================================ kaart: tekenen */
+var cv = $("map"), ov = $("ov"), ctx = cv.getContext("2d"), octx = ov.getContext("2d");
+var W = 0, H = 0, DPR = 1;
+function maat(){
+  var r = $("kaart").getBoundingClientRect();
+  DPR = window.devicePixelRatio || 1; W = r.width; H = r.height;
+  [cv, ov].forEach(function(c){ c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); });
+}
+function wereld(c){ c.setTransform(V.s * DPR, 0, 0, -V.s * DPR, (W / 2 - V.cx * V.s) * DPR, (H / 2 + V.cy * V.s) * DPR); }
+function zicht(){ return [V.cx - W / 2 / V.s, V.cy - H / 2 / V.s, V.cx + W / 2 / V.s, V.cy + H / 2 / V.s]; }
+function inZicht(b, z){ return b[2] >= z[0] && b[0] <= z[2] && b[3] >= z[1] && b[1] <= z[3]; }
+
+var rafB = 0, rafO = 0;
+function teken(){ if(!rafB) rafB = requestAnimationFrame(function(){ rafB = 0; tekenBasis(); tekenOverlay(); }); }
+function tekenOv(){ if(!rafO) rafO = requestAnimationFrame(function(){ rafO = 0; tekenOverlay(); }); }
+
+function tekenBasis(){
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, cv.width, cv.height);
+  var o = L[S.laag];
+  if(!o || !o.feats) return;
+  var z = zicht();
+  wereld(ctx);
+  var px = 1 / V.s;
+  o.feats.forEach(function(f){
+    if(!inZicht(f.b, z)) return;
+    ctx.fillStyle = kleur(f.i);
+    ctx.fill(f.p, "evenodd");
+  });
+  /* grenzen tussen vlakken: alleen als ze groot genoeg op het scherm staan */
+  var gem = (o.bbox[2] - o.bbox[0]) * (o.bbox[3] - o.bbox[1]) / Math.max(1, o.feats.length);
+  if(Math.sqrt(gem) * V.s > 6){
+    ctx.strokeStyle = css("--surface"); ctx.lineWidth = (S.laag === "buurt" ? 0.6 : 1) * px; ctx.lineJoin = "round";
+    o.feats.forEach(function(f){ if(inZicht(f.b, z)) ctx.stroke(f.p); });
+  }
+  /* bovenliggende grenzen als context */
+  var ctxLaag = S.laag === "buurt" ? "gemeente" : (S.laag === "gemeente" || S.laag === "res") ? "provincie" : null;
+  var c = ctxLaag && L[ctxLaag] && L[ctxLaag].feats;
+  if(c){
+    ctx.strokeStyle = css("--ink"); ctx.globalAlpha = S.laag === "buurt" ? 0.45 : 0.55;
+    ctx.lineWidth = (S.laag === "buurt" ? 0.8 : 1.1) * px;
+    c.forEach(function(f){ if(inZicht(f.b, z)) ctx.stroke(f.p); });
+    ctx.globalAlpha = 1;
+  }
+}
+function tekenOverlay(){
+  octx.setTransform(1, 0, 0, 1, 0, 0);
+  octx.clearRect(0, 0, ov.width, ov.height);
+  var o = L[S.laag];
+  if(!o || !o.feats) return;
+  wereld(octx);
+  var px = 1 / V.s;
+  octx.lineJoin = "round";
+  if(S.hover && S.hover !== S.sel){
+    var h = o.byCode[S.hover];
+    if(h){ octx.strokeStyle = css("--ink"); octx.lineWidth = 1.5 * px; octx.stroke(h.p); }
+  }
+  if(S.sel && S.sel.laag === S.laag){
+    var s = o.byCode[S.sel.code];
+    if(s){
+      octx.strokeStyle = css("--surface"); octx.lineWidth = 5 * px; octx.stroke(s.p);
+      octx.strokeStyle = css("--ink"); octx.lineWidth = 2.5 * px; octx.stroke(s.p);
+    }
+  }
+}
+
+function raak(mx, my){
+  var o = L[S.laag];
+  if(!o || !o.feats) return null;
+  var wx = V.cx + (mx - W / 2) / V.s, wy = V.cy - (my - H / 2) / V.s;
+  wereld(ctx);
+  for(var k = 0; k < o.feats.length; k++){
+    var f = o.feats[k], b = f.b;
+    if(wx < b[0] || wx > b[2] || wy < b[1] || wy > b[3]) continue;
+    if(ctx.isPointInPath(f.p, mx * DPR, my * DPR, "evenodd")) return f;
+  }
+  return null;
+}
+function passend(b, marge){
+  marge = marge || 0.08;
+  var w = Math.max(200, b[2] - b[0]), h = Math.max(200, b[3] - b[1]);
+  V.cx = (b[0] + b[2]) / 2; V.cy = (b[1] + b[3]) / 2;
+  V.s = Math.min(W / (w * (1 + 2 * marge)), H / (h * (1 + 2 * marge)));
+}
+function zoomOm(f, mx, my){
+  var wx = V.cx + (mx - W / 2) / V.s, wy = V.cy - (my - H / 2) / V.s;
+  V.s = Math.max(0.0004, Math.min(2, V.s * f));
+  V.cx = wx - (mx - W / 2) / V.s; V.cy = wy + (my - H / 2) / V.s;
+  teken();
+}
+
+/* ---- muis op de kaart ---- */
+(function(){
+  var neer = null, gesleept = false;
+  cv.addEventListener("pointerdown", function(e){
+    neer = {x:e.clientX, y:e.clientY, cx:V.cx, cy:V.cy}; gesleept = false; cv.setPointerCapture(e.pointerId);
+  });
+  cv.addEventListener("pointermove", function(e){
+    var r = cv.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    if(neer){
+      var dx = e.clientX - neer.x, dy = e.clientY - neer.y;
+      if(!gesleept && Math.abs(dx) + Math.abs(dy) > 4){ gesleept = true; cv.classList.add("drag"); $("tip").hidden = true; }
+      if(gesleept){ V.cx = neer.cx - dx / V.s; V.cy = neer.cy + dy / V.s; teken(); }
+      return;
+    }
+    var f = raak(mx, my);
+    var code = f ? f.c : null;
+    if(code !== S.hover){ S.hover = code; tekenOv(); }
+    toonTip(f, mx, my);
+  });
+  cv.addEventListener("pointerup", function(e){
+    cv.classList.remove("drag");
+    if(neer && !gesleept){
+      var r = cv.getBoundingClientRect(), f = raak(e.clientX - r.left, e.clientY - r.top);
+      if(f) kies(S.laag, f.c, false);
+      else kiesNL();                       /* klik naast de vlakken = heel Nederland */
+    }
+    neer = null;
+  });
+  cv.addEventListener("pointerleave", function(){ if(!neer){ S.hover = null; tekenOv(); $("tip").hidden = true; } });
+  cv.addEventListener("wheel", function(e){
+    e.preventDefault();
+    var r = cv.getBoundingClientRect();
+    zoomOm(Math.pow(1.0015, -e.deltaY), e.clientX - r.left, e.clientY - r.top);
+  }, {passive:false});
+  $("zin").onclick = function(){ zoomOm(1.6, W / 2, H / 2); };
+  $("zuit").onclick = function(){ zoomOm(1 / 1.6, W / 2, H / 2); };
+  $("zhel").onclick = function(){ var p = L.provincie; if(p && p.bbox){ passend(p.bbox, 0.03); teken(); } };
+})();
+
+function toonTip(f, mx, my){
+  var tip = $("tip");
+  if(!f){ tip.hidden = true; return; }
+  var m = L[S.laag].meta, i = f.i;
+  var naam = i != null ? m.namen[i] : f.c, ouder = i != null ? m.ouder[i] : "";
+  var v = i != null ? KLASSEN && KLASSEN.v[i] : null;
+  var sp = i != null && S.drager === "gas" ? m.stats.gsprong[i] : null;
+  tip.innerHTML = "<b>" + naam + "</b>" + (ouder ? ' <span class="sub">' + ouder + "</span>" : "") +
+    '<div class="mono">' + (v == null ? "geen gegevens" : fmtWaarde(v)) + "</div>" +
+    (sp != null && sp > SPRONG_GRENS ? '<div class="sub">⚠ gas vóór 1 juni ×' + NF0.format(sp) + " sprong in bron</div>" : "");
+  tip.hidden = false;
+  var tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.min(W - tw - 6, mx + 14) + "px";
+  tip.style.top = Math.max(6, my - th - 10) + "px";
+}
+
+/* ================================================================ lagen en bediening */
+function zetSeg(id, attr, waarde){
+  document.querySelectorAll("#" + id + " button").forEach(function(b){
+    b.setAttribute("aria-pressed", String(b.dataset[attr] === waarde));
+  });
+}
+function kiesLaag(laag){
+  S.laag = laag; S.hover = null;
+  zetSeg("lagen", "laag", laag);
+  var o = L[laag];
+  if(!o || !o.feats) $("laden").hidden = false;
+  /* contextgrenzen alvast mee laden */
+  var ctxLaag = laag === "buurt" ? "gemeente" : (laag === "gemeente" || laag === "res") ? "provincie" : null;
+  if(ctxLaag) laadLaag(ctxLaag).then(teken);
+  return laadLaag(laag).then(function(){
+    if(S.laag !== laag) return;
+    $("laden").hidden = true;
+    maakKlassen(); tekenLegenda(); vulZoek(); teken();
+  }).catch(function(e){ $("laden").textContent = "Fout bij laden: " + e.message; });
+}
+document.querySelectorAll("#lagen button").forEach(function(b){
+  b.onclick = function(){ kiesLaag(b.dataset.laag); schrijfHash(); };
+});
+document.querySelectorAll("#maat button").forEach(function(b){
+  b.onclick = function(){ S.maat = b.dataset.maat; zetSeg("maat", "maat", S.maat); maakKlassen(); tekenLegenda(); teken(); schrijfHash(); };
+});
+$("drager").onchange = function(){ S.drager = this.value; maakKlassen(); tekenLegenda(); teken(); schrijfHash(); };
+
+function vulZoek(){
+  var m = L[S.laag].meta, dl = $("zoeklijst"), h = [];
+  for(var i = 0; i < m.codes.length; i++)
+    h.push('<option value="' + (m.namen[i] + (m.ouder[i] ? " — " + m.ouder[i] : "") + " [" + m.codes[i] + "]").replace(/"/g, "&quot;") + '">');
+  dl.innerHTML = h.join("");
+  $("zoek").value = "";
+}
+$("zoek").addEventListener("change", function(){
+  var m = /\[([^\]]+)\]\s*$/.exec(this.value);
+  if(m){ kies(S.laag, m[1], true); this.blur(); }
+});
+
+/* ================================================================ selectie en profiel */
+var P = { drager:"elk", reeks:"afinv", eenh:"m3", weerg:"uur" };
+
+/* URL: #laag/code?k=kaartkleur&m=jaar|piek&p=elk|gas&r=afinv|net&e=m3|kw&w=weergave[&z=marge]
+   Bij heel Nederland (#nl/NL) staat de kaartlaag erbij: &l=buurt|gemeente|res|provincie. */
+function schrijfHash(){
+  if(!S.sel) return;
+  var q = "k=" + S.drager + "&m=" + S.maat + "&p=" + P.drager + "&r=" + P.reeks + "&e=" + P.eenh + "&w=" + P.weerg +
+          (S.sel.laag === "nl" ? "&l=" + S.laag : "");
+  history.replaceState(null, "", "#" + S.sel.laag + "/" + encodeURIComponent(S.sel.code) + "?" + q);
+}
+function leesHash(){
+  var m = /^#(buurt|gemeente|res|provincie|nl)\/([^?]+)(?:\?(.*))?$/.exec(location.hash);
+  if(!m) return null;
+  var q = {};
+  (m[3] || "").split("&").forEach(function(kv){ var d = kv.split("="); if(d[0]) q[d[0]] = decodeURIComponent(d[1] || ""); });
+  var ok = function(v, lijst){ return lijst.indexOf(v) >= 0 ? v : null; };
+  S.drager = ok(q.k, ["af", "inv", "net", "gas"]) || S.drager;
+  S.maat = ok(q.m, ["jaar", "piek"]) || S.maat;
+  P.drager = ok(q.p, ["elk", "gas"]) || P.drager;
+  P.reeks = ok(q.r, ["afinv", "net"]) || P.reeks;
+  P.eenh = ok(q.e, ["m3", "kw"]) || P.eenh;
+  P.weerg = ok(q.w, ["kw", "uur", "dgem", "dpiek", "ldc"]) || P.weerg;
+  $("drager").value = S.drager;
+  return {laag: m[1], code: decodeURIComponent(m[2]), marge: parseFloat(q.z), kaart: ok(q.l, ["buurt", "gemeente", "res", "provincie"])};   /* z = marge rond het gebied, alleen bij openen */
+}
+var PROF = null;      /* {af, inv, gas} in kW / m³/u, Float32Array */
+var reqNr = 0;
+
+function kiesNL(){
+  if(S.sel && S.sel.laag === "nl") return;
+  laadLaag("nl").then(function(){ kies("nl", "NL", false); });
+}
+document.addEventListener("keydown", function(e){
+  if(e.key === "Escape" && document.activeElement !== $("zoek")) kiesNL();
+});
+
+function kies(laag, code, zoomNaar){
+  S.sel = {laag:laag, code:code};
+  $("pTerug").hidden = laag === "nl";
+  schrijfHash();
+  var o = L[laag], i = o.meta.codes.indexOf(code), f = o.byCode[code];
+  if(zoomNaar && f){
+    var b = f.b, z = zicht();
+    if(!(b[0] >= z[0] && b[2] <= z[2] && b[1] >= z[1] && b[3] <= z[3]) || (b[2] - b[0]) * V.s < 30) passend(b, 0.6);
+  }
+  teken();
+  $("leeg").hidden = true; $("prof").hidden = false; $("paneel").scrollTop = 0;
+  var m = o.meta;
+  $("pNaam").textContent = i >= 0 ? m.namen[i] : code;
+  $("pSub").textContent = LAAGNAAM[laag] + (laag === "nl" ? "" : " · " + code) + (i >= 0 && m.ouder[i] ? " · " + m.ouder[i] : "") +
+    (laag !== "buurt" && i >= 0 ? " · " + NF0.format(m.nbuurt[i]) + " buurten" : "") +
+    (laag === "nl" ? " · klik op de kaart voor één gebied" : "");
+  kerncijfers(m, i);
+  if(i < 0){ PROF = null; $("pWarn").innerHTML = '<div class="warn">Geen profielgegevens voor dit gebied.</div>'; tekenProfiel(); return; }
+  var nr = ++reqNr;
+  laad("api/profiel?laag=" + laag + "&code=" + encodeURIComponent(code)).then(function(r){ return r.arrayBuffer(); })
+    .then(function(buf){
+      if(nr !== reqNr) return;
+      var a = new Float32Array(buf), ne = TIJD.elk.n, ng = TIJD.gas.n;
+      var af = new Float32Array(ne), inv = new Float32Array(ne);
+      for(var k = 0; k < ne; k++){ af[k] = a[k] * 4; inv[k] = a[ne + k] * 4; }   /* kWh per kwartier -> kW */
+      PROF = { af:af, inv:inv, gas:a.slice(2 * ne, 2 * ne + ng), cache:{}, sprong:m.stats.gsprong[i] };
+      CH.reset();
+      tekenProfiel();
+      teken();
+      document.documentElement.dataset.profiel = laag + "/" + code;   /* klaar-signaal voor maak_pdf.py */
+    });
+}
+
+function kerncijfers(m, i){
+  var s = m.stats, g = function(k){ return i >= 0 ? s[k][i] : null; };
+  var gas = g("gas");
+  var items = [
+    ["Afname per jaar", fmtMWh(g("af"))], ["Invoeding per jaar", fmtMWh(g("inv"))],
+    ["Netto per jaar", fmtMWh(g("net"))], ["Gas per jaar", fmtM3(gas) + (gas != null ? "" : "")],
+    ["Piek afname", fmtKW(g("afp"))], ["Piek invoeding", fmtKW(g("invp"))],
+    ["Piek netto (afname / terug)", fmtKW(g("netp")) + (g("netm") != null && g("netm") < 0 ? " / " + fmtKW(-g("netm")) : "")],
+    ["Piek gas", fmtM3h(g("gasp"))]
+  ];
+  $("pKc").innerHTML = items.map(function(x){ return "<div><span>" + x[0] + "</span><b>" + x[1] + "</b></div>"; }).join("");
+  var w = [];
+  if(i >= 0){
+    if(s.dek_e[i] != null && s.dek_e[i] < 0.999) w.push("elektriciteit " + NF0.format(s.dek_e[i] * 100) + "% van de kwartieren");
+    if(s.dek_g[i] != null && s.dek_g[i] < 0.999) w.push("gas " + NF0.format(s.dek_g[i] * 100) + "% van de uren");
+    if(s.dek_e[i] == null) w.push("geen elektriciteitsgegevens");
+    if(s.dek_g[i] == null) w.push("geen gasgegevens");
+  }
+  var h = w.length ? '<div class="warn">Onvolledig: ' + w.join(", ") +
+    ". Ontbrekende waarden zijn onderdrukt (minder dan 10 aansluitingen) of niet geleverd.</div>" : "";
+  var sp = i >= 0 ? s.gsprong[i] : null;
+  if(sp != null && sp > SPRONG_GRENS)
+    h += '<div class="warn"><b>Gas vóór 1 juni 2026 is hier niet betrouwbaar.</b> Op gasdag 1 juni 06:00 zakt het gas in de bron ' +
+      "in één uur met een factor " + NF0.format(sp) + ". Dat zit in het grootverbruik (glastuinbouw, bedrijven, instellingen) en komt " +
+      "landelijk voor; jaartotaal en winterpiek gas zijn hier dus veel te hoog. Juni–september lijkt wel plausibel.</div>";
+  $("pWarn").innerHTML = h;
+}
+
+/* ---- reeksen per weergave ---- */
+function dagIndex(t0, stap, n){
+  var start = loc(t0), d0 = Date.UTC(start.getUTCFullYear(), start.getUTCMonth(), start.getUTCDate());
+  var di = new Int32Array(n);
+  for(var k = 0; k < n; k++){ var t = t0 + k * stap; di[k] = Math.floor((t + off(t) - d0) / 86400000); }
+  return { di:di, d0:d0, nd:di[n - 1] + 1 };
+}
+var DAG = {};
+function perDag(y, soort, wat){
+  var D = DAG[soort], nd = D.nd, per = soort === "elk" ? 96 : 24;
+  var som = new Float64Array(nd), cnt = new Int32Array(nd), mx = new Float32Array(nd).fill(-Infinity);
+  for(var k = 0; k < y.length; k++){
+    var v = y[k]; if(v !== v) continue;
+    var d = D.di[k]; som[d] += v; cnt[d]++; if(v > mx[d]) mx[d] = v;
+  }
+  var out = new Float32Array(nd);
+  for(var j = 0; j < nd; j++) out[j] = cnt[j] < per * 20 / 24 ? NaN : wat === "gem" ? som[j] / cnt[j] : mx[j];
+  return out;
+}
+function dagTijden(soort){
+  var D = DAG[soort], x = new Float64Array(D.nd);
+  /* middag lokale tijd als x-positie */
+  for(var j = 0; j < D.nd; j++){ var tl = D.d0 + j * 86400000 + 12 * 3600000; x[j] = tl - off(tl); }
+  return x;
+}
+function naarUur(y){
+  var n = Math.floor(y.length / 4), out = new Float32Array(n);
+  for(var h = 0; h < n; h++){
+    var s = 0, c = 0;
+    for(var q = 0; q < 4; q++){ var v = y[h * 4 + q]; if(v === v){ s += v; c++; } }
+    out[h] = c ? s / c : NaN;
+  }
+  return out;
+}
+function gesorteerd(y){
+  var a = Array.prototype.filter.call(y, function(v){ return v === v; });
+  var f = Float32Array.from(a).sort();
+  return f.reverse();
+}
+
+function reeksen(){
+  if(!PROF) return null;
+  var w = P.weerg, gas = P.drager === "gas";
+  if(gas && w === "kw") w = "uur";
+  var key = P.drager + P.reeks + P.eenh + w;
+  if(PROF.cache[key]) return PROF.cache[key];
+  var c1 = css("--s1"), c2 = css("--s2"), cI = css("--ink"), cT = css("--teal");
+  var bron;
+  if(gas){
+    var g = PROF.gas;
+    if(P.eenh === "kw"){ g = new Float32Array(g.length); for(var k = 0; k < g.length; k++) g[k] = PROF.gas[k] * GAS_KWH; }
+    bron = [{naam:"Gas afname", kleur:cT, y:g, soort:"gas"}];
+  } else if(P.reeks === "net"){
+    var n = new Float32Array(PROF.af.length);
+    for(var j = 0; j < n.length; j++){ var a = PROF.af[j], b = PROF.inv[j]; n[j] = (a === a ? a : 0) - (b === b ? b : 0); if(a !== a && b !== b) n[j] = NaN; }
+    bron = [{naam:"Netto (afname − invoeding)", kleur:cI, y:n, soort:"elk"}];
+  } else {
+    /* invoeding onder de nul, afname erboven */
+    bron = [{naam:"Afname", kleur:c1, y:PROF.af, soort:"elk"}, {naam:"Invoeding", kleur:c2, y:PROF.inv, soort:"elk", neg:true}];
+  }
+  var eenheid = gas ? (P.eenh === "kw" ? "kW" : "m³/u") : "kW";
+  var out = {eenheid:eenheid, xsoort: w === "ldc" ? "uren" : "tijd", series:[],
+             marker: gas && w !== "ldc" && PROF.sprong != null && PROF.sprong > SPRONG_GRENS ? SPRONG_T : null};
+  bron.forEach(function(s){
+    var t0 = s.soort === "elk" ? TIJD.elk.t0 : TIJD.gas.t0, stap = s.soort === "elk" ? 900000 : 3600000;
+    var y = s.y, x, i;
+    if(w === "kw"){
+      x = new Float64Array(y.length); for(i = 0; i < y.length; i++) x[i] = t0 + i * stap;
+    } else if(w === "uur"){
+      if(s.soort === "elk") y = naarUur(y), stap = 3600000;
+      x = new Float64Array(y.length); for(i = 0; i < y.length; i++) x[i] = t0 + i * stap;
+    } else if(w === "dgem" || w === "dpiek"){
+      y = perDag(y, s.soort, w === "dgem" ? "gem" : "max"); x = dagTijden(s.soort);
+    } else {
+      y = gesorteerd(s.y);
+      var uur = s.soort === "elk" ? 0.25 : 1;
+      x = new Float64Array(y.length); for(i = 0; i < y.length; i++) x[i] = (i + 0.5) * uur;
+    }
+    if(s.neg) y = Float32Array.from(y, function(v){ return -v; });
+    out.series.push({naam:s.naam, kleur:s.kleur, x:x, y:y});
+  });
+  /* grote gebieden in MW / GW in plaats van een as vol nullen */
+  var top = 0;
+  out.series.forEach(function(s){ for(var k = 0; k < s.y.length; k++){ var a = Math.abs(s.y[k]); if(a > top) top = a; } });
+  var schaal = out.eenheid === "kW" ? (top >= 2e7 ? [1e6, "GW"] : top >= 2e4 ? [1e3, "MW"] : null)
+             : out.eenheid === "m³/u" && top >= 2e4 ? [1e3, "dzd m³/u"] : null;
+  if(schaal){
+    out.eenheid = schaal[1];
+    out.series.forEach(function(s){ s.y = Float32Array.from(s.y, function(v){ return v / schaal[0]; }); });
+  }
+  PROF.cache[key] = out;
+  return out;
+}
+
+/* ================================================================ grafiek */
+var CH = (function(){
+  var c = $("chart"), g = c.getContext("2d"), tip = $("ctip");
+  var M = {l:62, r:14, t:12, b:28};
+  var data = null, rng = null, vol = null, brush = null, hoverX = null;
+  var w = 0, h = 0, dpr = 1;
+
+  function maat(){
+    var r = c.getBoundingClientRect(); dpr = window.devicePixelRatio || 1; w = r.width; h = r.height;
+    c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  }
+  function xs(x){ return M.l + (x - rng[0]) / (rng[1] - rng[0]) * (w - M.l - M.r); }
+  function xinv(px){ return rng[0] + (px - M.l) / (w - M.l - M.r) * (rng[1] - rng[0]); }
+  function zoek(x, v){ var lo = 0, hi = x.length - 1; while(lo < hi){ var m = (lo + hi) >> 1; if(x[m] < v) lo = m + 1; else hi = m; } return lo; }
+  function mooi(lo, hi, n){
+    var span = hi - lo || 1, st = Math.pow(10, Math.floor(Math.log10(span / n))), e = span / n / st;
+    st *= e >= 5 ? 5 : e >= 2 ? 2 : 1;
+    var t = []; for(var v = Math.ceil(lo / st) * st; v <= hi + st * 1e-9; v += st) t.push(Math.abs(v) < st * 1e-9 ? 0 : v);
+    return {t:t, st:st};
+  }
+  function fmtY(v, st){ return (st >= 1 || v === 0 ? NF0 : st >= 0.1 ? NF1 : NF2).format(v); }
+
+  function xTicks(){
+    var out = [];
+    if(data.xsoort === "uren"){
+      mooi(rng[0], rng[1], 6).t.forEach(function(v){ out.push([v, NF0.format(v) + " u"]); });
+      return out;
+    }
+    var span = rng[1] - rng[0], d = loc(rng[0]);
+    if(span > 80 * 86400000){
+      for(var y = d.getUTCFullYear(), m = d.getUTCMonth(); ; m++){
+        var tl = Date.UTC(y, m, 1), t = tl - off(tl);
+        if(t > rng[1]) break;
+        if(t >= rng[0]) out.push([t, MAAND[new Date(tl).getUTCMonth()]]);
+      }
+      return out;
+    }
+    var stapD = span > 30 * 86400000 ? 7 : span > 12 * 86400000 ? 2 : span > 2.5 * 86400000 ? 1 : 0;
+    if(stapD){
+      var dl = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+      for(var k = 0; k < 400; k++){
+        var tl2 = dl + k * stapD * 86400000, t2 = tl2 - off(tl2);
+        if(t2 > rng[1]) break;
+        var dd = new Date(tl2);
+        if(t2 >= rng[0]) out.push([t2, dd.getUTCDate() + " " + MAAND[dd.getUTCMonth()]]);
+      }
+      return out;
+    }
+    var stapU = span > 24 * 3600000 ? 6 : span > 8 * 3600000 ? 2 : 1;
+    var hl = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), d.getUTCHours());
+    for(var u = 0; u < 400; u++){
+      var tl3 = hl + u * stapU * 3600000, t3 = tl3 - off(tl3), du = new Date(tl3);
+      if(t3 > rng[1]) break;
+      if(t3 >= rng[0]) out.push([t3, du.getUTCHours() === 0 ? du.getUTCDate() + " " + MAAND[du.getUTCMonth()] : p2(du.getUTCHours()) + ":00"]);
+    }
+    return out;
+  }
+
+  function teken(){
+    maat();
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, w, h);
+    if(!data || !data.series.length){ return; }
+    var ink2 = css("--ink-2"), muted = css("--muted"), grid = css("--grid"), line = css("--line");
+    /* y-bereik over het zichtbare deel */
+    var lo = Infinity, hi = -Infinity;
+    data.series.forEach(function(s){
+      var a = Math.max(0, zoek(s.x, rng[0]) - 1), b = Math.min(s.x.length - 1, zoek(s.x, rng[1]) + 1);
+      for(var k = a; k <= b; k++){ var v = s.y[k]; if(v === v){ if(v < lo) lo = v; if(v > hi) hi = v; } }
+    });
+    if(lo === Infinity){ lo = 0; hi = 1; }
+    lo = Math.min(0, lo); hi = Math.max(0, hi); if(hi === lo) hi = lo + 1;
+    var pad = (hi - lo) * 0.05; hi += pad; if(lo < 0) lo -= pad;
+    var yt = mooi(lo, hi, 5);
+    var ph = h - M.t - M.b, pw = w - M.l - M.r;
+    var ys = function(v){ return M.t + (hi - v) / (hi - lo) * ph; };
+
+    g.font = '11px "IBM Plex Mono", ui-monospace, Consolas, monospace';
+    g.textBaseline = "middle"; g.textAlign = "right";
+    yt.t.forEach(function(v){
+      var y = Math.round(ys(v)) + 0.5;
+      g.strokeStyle = v === 0 ? line : grid; g.lineWidth = 1;
+      g.beginPath(); g.moveTo(M.l, y); g.lineTo(w - M.r, y); g.stroke();
+      g.fillStyle = muted; g.fillText(fmtY(v, yt.st), M.l - 6, y);
+    });
+    g.save(); g.translate(12, M.t + ph / 2); g.rotate(-Math.PI / 2); g.textAlign = "center";
+    g.fillStyle = muted; g.fillText(data.eenheid, 0, 0); g.restore();
+    g.textAlign = "center"; g.textBaseline = "top";
+    xTicks().forEach(function(t){
+      var x = xs(t[0]); if(x < M.l - 1 || x > w - M.r + 1) return;
+      g.strokeStyle = grid; g.beginPath(); g.moveTo(Math.round(x) + 0.5, M.t); g.lineTo(Math.round(x) + 0.5, M.t + ph); g.stroke();
+      g.fillStyle = muted; g.fillText(t[1], x, M.t + ph + 7);
+    });
+
+    g.save(); g.beginPath(); g.rect(M.l, M.t, pw, ph); g.clip();
+    g.lineJoin = "round"; g.lineCap = "round";
+    data.series.forEach(function(s){
+      var a = Math.max(0, zoek(s.x, rng[0]) - 1), b = Math.min(s.x.length - 1, zoek(s.x, rng[1]) + 1);
+      var n = b - a + 1;
+      g.strokeStyle = s.kleur; g.lineWidth = n > pw * 1.5 ? 1 : 1.75;
+      g.beginPath();
+      if(n > pw * 1.5){
+        /* per pixelkolom min en max: alle pieken blijven zichtbaar */
+        var col = -1, mn = 0, mx = 0, eerste = true;
+        var flush = function(){ if(col < 0) return; var X = M.l + col + 0.5;
+          if(eerste){ g.moveTo(X, ys(mx)); eerste = false; } else g.lineTo(X, ys(mx));
+          g.lineTo(X, ys(mn)); };
+        for(var k = a; k <= b; k++){
+          var v = s.y[k]; if(v !== v) continue;
+          var cc = Math.floor(xs(s.x[k]) - M.l);
+          if(cc !== col){ flush(); col = cc; mn = mx = v; }
+          else { if(v < mn) mn = v; if(v > mx) mx = v; }
+        }
+        flush();
+      } else {
+        var pen = false;
+        for(var k2 = a; k2 <= b; k2++){
+          var v2 = s.y[k2];
+          if(v2 !== v2){ pen = false; continue; }
+          var X2 = xs(s.x[k2]), Y2 = ys(v2);
+          if(pen) g.lineTo(X2, Y2); else { g.moveTo(X2, Y2); pen = true; }
+        }
+      }
+      g.stroke();
+    });
+    if(data.marker != null && data.marker > rng[0] && data.marker < rng[1]){
+      var mxp = Math.round(xs(data.marker)) + 0.5;
+      g.strokeStyle = css("--s2"); g.setLineDash([4, 3]); g.lineWidth = 1.25;
+      g.beginPath(); g.moveTo(mxp, M.t); g.lineTo(mxp, M.t + ph); g.stroke(); g.setLineDash([]);
+      g.fillStyle = css("--ink-2"); g.font = "11px system-ui, sans-serif"; g.textAlign = "right"; g.textBaseline = "top";
+      g.fillText("breuk in bron (1 juni)", mxp - 5, M.t + 4);
+    }
+    if(brush){
+      g.fillStyle = css("--teal"); g.globalAlpha = 0.12;
+      g.fillRect(Math.min(brush[0], brush[1]), M.t, Math.abs(brush[1] - brush[0]), ph);
+      g.globalAlpha = 1;
+    }
+    if(hoverX != null){
+      var hx = xs(hoverX);
+      g.strokeStyle = css("--ink"); g.globalAlpha = 0.35; g.beginPath(); g.moveTo(Math.round(hx) + 0.5, M.t); g.lineTo(Math.round(hx) + 0.5, M.t + ph); g.stroke(); g.globalAlpha = 1;
+      data.series.forEach(function(s){
+        var k = dichtst(s.x, hoverX), v = s.y[k]; if(v !== v) return;
+        g.fillStyle = css("--surface"); g.beginPath(); g.arc(xs(s.x[k]), ys(v), 4.5, 0, 7); g.fill();
+        g.fillStyle = s.kleur; g.beginPath(); g.arc(xs(s.x[k]), ys(v), 3, 0, 7); g.fill();
+      });
+    }
+    g.restore();
+  }
+  function dichtst(x, v){ var k = zoek(x, v); if(k > 0 && Math.abs(x[k - 1] - v) < Math.abs(x[k] - v)) k--; return k; }
+
+  function tijdLabel(x){
+    var w = P.weerg;
+    if(data.xsoort === "uren") return NF1.format(x) + " uur van het jaar";
+    if(w === "dgem" || w === "dpiek") return fmtTijd(x, false);
+    return fmtTijd(x, true);
+  }
+  function toonTip(px, py){
+    if(hoverX == null){ tip.hidden = true; return; }
+    var h0 = "", tt = null;
+    data.series.forEach(function(s){
+      var k = dichtst(s.x, hoverX); if(tt == null) tt = s.x[k];
+      var v = s.y[k];
+      h0 += '<div class="r"><i style="background:' + s.kleur + '"></i>' + s.naam + ': <b class="mono">' +
+        (v === v ? fmtNum(v) + " " + data.eenheid : "–") + "</b></div>";
+    });
+    tip.innerHTML = '<div class="t">' + tijdLabel(tt) + "</div>" + h0;
+    tip.hidden = false;
+    var tw = tip.offsetWidth;
+    tip.style.left = (px + 14 + tw > w ? px - tw - 14 : px + 14) + "px";
+    tip.style.top = Math.max(4, py - 20) + "px";
+  }
+
+  var start = null;
+  c.addEventListener("pointerdown", function(e){
+    if(!data) return;
+    var r = c.getBoundingClientRect(); start = e.clientX - r.left; brush = [start, start]; c.setPointerCapture(e.pointerId);
+  });
+  c.addEventListener("pointermove", function(e){
+    if(!data) return;
+    var r = c.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
+    if(start != null){ brush[1] = Math.max(M.l, Math.min(w - M.r, px)); hoverX = null; tip.hidden = true; teken(); return; }
+    if(px < M.l || px > w - M.r){ hoverX = null; tip.hidden = true; teken(); return; }
+    hoverX = xinv(px); teken(); toonTip(px, py);
+  });
+  c.addEventListener("pointerup", function(){
+    if(start != null && brush && Math.abs(brush[1] - brush[0]) > 6){
+      var a = xinv(Math.min(brush[0], brush[1])), b = xinv(Math.max(brush[0], brush[1]));
+      var minSpan = data.xsoort === "uren" ? 2 : 3 * 3600000;
+      if(b - a < minSpan){ var m = (a + b) / 2; a = m - minSpan / 2; b = m + minSpan / 2; }
+      rng = [Math.max(vol[0], a), Math.min(vol[1], b)];
+    }
+    start = null; brush = null; teken();
+  });
+  c.addEventListener("pointerleave", function(){ if(start == null){ hoverX = null; tip.hidden = true; teken(); } });
+  c.addEventListener("dblclick", function(){ if(vol){ rng = vol.slice(); teken(); } });
+  new ResizeObserver(function(){ if(data) teken(); }).observe(c);
+
+  return {
+    zet: function(d, behoud){
+      var oud = data && data.xsoort;
+      data = d;
+      if(!d){ teken(); return; }
+      var lo = Infinity, hi = -Infinity;
+      d.series.forEach(function(s){ if(s.x.length){ lo = Math.min(lo, s.x[0]); hi = Math.max(hi, s.x[s.x.length - 1]); } });
+      vol = [lo, hi];
+      if(!behoud || !rng || oud !== d.xsoort) rng = vol.slice();
+      else rng = [Math.max(lo, rng[0]), Math.min(hi, rng[1])];
+      if(rng[1] <= rng[0]) rng = vol.slice();
+      teken();
+    },
+    reset: function(){ rng = null; },
+    heel: function(){ if(vol){ rng = vol.slice(); teken(); } },
+    bereik: function(a, b){ if(vol){ rng = [Math.max(vol[0], a), Math.min(vol[1], b)]; teken(); } },
+    zicht: function(){ return rng; }
+  };
+})();
+
+function tekenProfiel(){
+  var gas = P.drager === "gas";
+  zetSeg("pDrager", "v", P.drager);
+  zetSeg("pReeks", "v", P.reeks);
+  zetSeg("pEenh", "v", P.eenh);
+  $("pReeks").hidden = gas; $("pEenh").hidden = !gas;
+  var w = gas && P.weerg === "kw" ? "uur" : P.weerg;
+  zetSeg("pWeerg", "v", w);
+  document.querySelector('#pWeerg [data-v="kw"]').disabled = gas;
+  document.querySelector('#pWeerg [data-v="kw"]').title = gas ? "Gas is alleen per uur beschikbaar" : "";
+  var d = reeksen();
+  var tijd = w !== "ldc";
+  $("cPiek").hidden = !tijd;
+  $("cMaand").hidden = !tijd;
+  $("cHint").textContent = tijd ? "Sleep in de grafiek om in te zoomen · dubbelklik = hele jaar"
+    : "Alle " + (gas || w === "uur" ? "uren" : "kwartieren") + " van het jaar van hoog naar laag · sleep om in te zoomen";
+  if(w === "ldc" && !gas) $("cHint").textContent = "Alle kwartieren van het jaar van hoog naar laag · sleep om in te zoomen";
+  $("pLeg").innerHTML = d && d.series.length > 1 ? d.series.map(function(s){
+    return '<span><i style="background:' + s.kleur + '"></i>' + s.naam + "</span>"; }).join("") :
+    (d && d.series.length ? '<span style="color:var(--ink)"><b>' + d.series[0].naam + "</b>&nbsp;" + omschrijving(w, gas) + "</span>" : "");
+  if(d && d.series.length > 1) $("pLeg").innerHTML += '<span style="color:var(--muted)">' + omschrijving(w, gas) + "</span>";
+  CH.zet(d, true);
+}
+function omschrijving(w, gas){
+  return {kw:"per kwartier", uur:"per uur", dgem:"daggemiddelde", dpiek:"hoogste " + (gas ? "uur" : "kwartier") + " per dag",
+          ldc:"belastingduurkromme (" + (gas ? "uren" : "kwartieren") + ")"}[w];
+}
+
+function segKnoppen(id, sleutel){
+  document.querySelectorAll("#" + id + " button").forEach(function(b){
+    b.onclick = function(){ if(b.disabled) return; P[sleutel] = b.dataset.v; tekenProfiel(); schrijfHash(); };
+  });
+}
+$("pTerug").onclick = kiesNL;
+segKnoppen("pDrager", "drager"); segKnoppen("pReeks", "reeks"); segKnoppen("pEenh", "eenh"); segKnoppen("pWeerg", "weerg");
+
+$("cHeel").onclick = function(){ CH.heel(); $("cMaand").value = ""; };
+$("cPiek").onclick = function(){
+  var d = reeksen(); if(!d) return;
+  var s = d.series[0], bi = -1, bv = -Infinity;
+  for(var k = 0; k < s.y.length; k++) if(s.y[k] > bv){ bv = s.y[k]; bi = k; }
+  if(bi < 0) return;
+  var t = s.x[bi];
+  CH.bereik(t - 3.5 * 86400000, t + 3.5 * 86400000);
+};
+(function(){
+  var sel = $("cMaand"), h = '<option value="">Maand…</option>';
+  for(var k = 0; k < 12; k++){
+    var y = k < 3 ? 2025 : 2026, m = (9 + k) % 12;
+    h += '<option value="' + y + "-" + m + '">' + MAAND[m] + " " + y + "</option>";
+  }
+  sel.innerHTML = h;
+  sel.onchange = function(){
+    if(!sel.value) return CH.heel();
+    var p = sel.value.split("-"), y = +p[0], m = +p[1];
+    var a = Date.UTC(y, m, 1), b = Date.UTC(y, m + 1, 1);
+    CH.bereik(a - off(a), b - off(b));
+  };
+})();
+
+$("cCsv").onclick = function(){
+  var d = reeksen(); if(!d || !S.sel) return;
+  var r = CH.zicht(), lines = [], tijd = d.xsoort === "tijd";
+  lines.push([tijd ? "tijd (NL)" : "uur"].concat(d.series.map(function(s){ return s.naam + " [" + d.eenheid + "]"; })).join(";"));
+  var s0 = d.series[0];
+  for(var k = 0; k < s0.x.length; k++){
+    if(r && (s0.x[k] < r[0] || s0.x[k] > r[1])) continue;
+    var x = s0.x[k], lbl;
+    if(tijd){ var dd = loc(x); lbl = dd.getUTCFullYear() + "-" + p2(dd.getUTCMonth() + 1) + "-" + p2(dd.getUTCDate()) + " " + p2(dd.getUTCHours()) + ":" + p2(dd.getUTCMinutes()); }
+    else lbl = String(x).replace(".", ",");
+    lines.push([lbl].concat(d.series.map(function(s){ var v = s.y[k]; return v === v ? String(Math.round(v * 1000) / 1000).replace(".", ",") : ""; })).join(";"));
+  }
+  var naam = $("pNaam").textContent.replace(/[^\w\-]+/g, "_") + "_" + P.drager + "_" + P.weerg + ".csv";
+  var a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["﻿" + lines.join("\r\n")], {type:"text/csv"}));
+  a.download = naam; a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); }, 1000);
+};
+
+/* ================================================================ start */
+new ResizeObserver(function(){ maat(); teken(); }).observe($("kaart"));
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function(){
+  maakKlassen(); tekenLegenda(); teken(); if(PROF){ PROF.cache = {}; tekenProfiel(); }
+});
+var START = leesHash();
+zetSeg("maat", "maat", S.maat);
+
+laad("data/tijd.json").then(function(r){ return r.json(); }).then(function(t){
+  t.elk.t0 = Date.parse(t.elk.start_utc); t.gas.t0 = Date.parse(t.gas.start_utc);
+  TIJD = t;
+  DAG.elk = dagIndex(t.elk.t0, 900000, t.elk.n);
+  DAG.gas = dagIndex(t.gas.t0, 3600000, t.gas.n);
+  maat();
+  var m = START && START.laag !== "nl" ? START : null;
+  var startLaag = m ? m.laag : (START && START.kaart) || "gemeente";
+  return laadLaag("provincie").then(function(p){
+    passend(p.bbox, 0.03);
+    return kiesLaag(startLaag);
+  }).then(function(){
+    if(!m) return kiesNL();
+    kies(m.laag, m.code, true);
+    var f = L[m.laag].byCode[m.code];
+    if(f && m.marge > 0){ passend(f.b, m.marge); teken(); }
+  });
+}).catch(function(e){
+  $("laden").hidden = false;
+  $("laden").textContent = "Kon de data niet laden (" + e.message + "). Draai build_data.py en start serve.py.";
+});
+})();
+</script>
+</body>
+</html>
