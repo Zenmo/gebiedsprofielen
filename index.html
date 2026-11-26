@@ -399,6 +399,10 @@ function wereld(c){ c.setTransform(V.s * DPR, 0, 0, -V.s * DPR, (W / 2 - V.cx * 
 function zicht(){ return [V.cx - W / 2 / V.s, V.cy - H / 2 / V.s, V.cx + W / 2 / V.s, V.cy + H / 2 / V.s]; }
 function inZicht(b, z){ return b[2] >= z[0] && b[0] <= z[2] && b[3] >= z[1] && b[1] <= z[3]; }
 
+/* bovenliggende grenzen als context; niet op de RES-laag, want een RES-regio kan over een
+   provinciegrens heen liggen (Foodvalley: Gelderland en Utrecht) */
+var CTX = { buurt:"gemeente", gemeente:"provincie" };
+
 var rafB = 0, rafO = 0;
 function teken(){ if(!rafB) rafB = requestAnimationFrame(function(){ rafB = 0; tekenBasis(); tekenOverlay(); }); }
 function tekenOv(){ if(!rafO) rafO = requestAnimationFrame(function(){ rafO = 0; tekenOverlay(); }); }
@@ -423,7 +427,7 @@ function tekenBasis(){
     o.feats.forEach(function(f){ if(inZicht(f.b, z)) ctx.stroke(f.p); });
   }
   /* bovenliggende grenzen als context */
-  var ctxLaag = S.laag === "buurt" ? "gemeente" : (S.laag === "gemeente" || S.laag === "res") ? "provincie" : null;
+  var ctxLaag = CTX[S.laag];
   var c = ctxLaag && L[ctxLaag] && L[ctxLaag].feats;
   if(c){
     ctx.strokeStyle = css("--ink"); ctx.globalAlpha = S.laag === "buurt" ? 0.45 : 0.55;
@@ -545,7 +549,7 @@ function kiesLaag(laag){
   var o = L[laag];
   if(!o || !o.feats) $("laden").hidden = false;
   /* contextgrenzen alvast mee laden */
-  var ctxLaag = laag === "buurt" ? "gemeente" : (laag === "gemeente" || laag === "res") ? "provincie" : null;
+  var ctxLaag = CTX[laag];
   if(ctxLaag) laadLaag(ctxLaag).then(teken);
   return laadLaag(laag).then(function(){
     if(S.laag !== laag) return;
