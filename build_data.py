@@ -21,14 +21,14 @@ reeks op een doorlopende as: plaats i = 1-10-2025 00:00 lokale tijd + i kwartier
 plaatsen, het ontbrekende uur van 29-3-2026 geen.
 
 Koppeling: de bron noemt buurten bij naam (gemeente, wijk, buurt). Die worden
-gekoppeld aan de CBS-indeling 2025 (buurten.gpkg van de CBS Wijk- en Buurtkaart +
-wijknamen via PDOK). Een buurt die niet koppelt telt wel mee in zijn gemeente, maar staat niet
+gekoppeld aan de CBS-indeling 2025 (buurten.gpkg van de CBS Wijk- en Buurtkaart, in
+bron/cbs_wijkenbuurten/, + wijknamen via PDOK). Een buurt die niet koppelt telt wel mee in zijn gemeente, maar staat niet
 op de buurtkaart.
 
 Gebruik:
     python build_data.py                    # bronbestanden in ~/Downloads
     python build_data.py --src D:\\map
-    python build_data.py --cbs D:\\cbs      # map met 2025/ en 2024/buurten.gpkg
+    python build_data.py --cbs D:\\cbs      # map met 2025/ en 2024/buurten.gpkg(.xz)
     python build_data.py --alleen-geo       # alleen contouren en indeling opnieuw
 
 Nodig: numpy, pandas, pyarrow, shapely. Netwerk voor PDOK (één keer; daarna gecachet).
@@ -36,6 +36,7 @@ Nodig: numpy, pandas, pyarrow, shapely. Netwerk voor PDOK (één keer; daarna ge
 
 import argparse
 import json
+import lzma
 import re
 import sqlite3
 import unicodedata
@@ -56,7 +57,8 @@ from shapely.geometry import shape
 HERE = Path(__file__).resolve().parent
 DATA = HERE / "data"
 # CBS Wijk- en Buurtkaart als GeoPackage: <cbs>/2025/buurten.gpkg en <cbs>/2024/buurten.gpkg.
-# Standaard ./bron/cbs_wijkenbuurten (niet in git); anders met --cbs.
+# In git staan ze xz-gecomprimeerd in ./bron/cbs_wijkenbuurten (buurten.gpkg.xz); gpkg() pakt
+# ze bij het eerste gebruik uit naast het .xz-bestand. Een andere map kan met --cbs.
 CBS = HERE / "bron" / "cbs_wijkenbuurten"
 RAW = CBS / "2025"
 RAW24 = CBS / "2024"
@@ -111,14 +113,35 @@ def gpkg_wkb(blob):
     return bytes(blob[8 + {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[env]:])
 
 
+def gpkg(map_):
+    """Pad naar <map_>/buurten.gpkg; pakt buurten.gpkg.xz uit als alleen dat er is."""
+    pad = Path(map_) / "buurten.gpkg"
+    xz = pad.with_name(pad.name + ".xz")
+    if not pad.exists() and xz.exists():
+        print("  uitpakken: %s" % xz)
+        tmp = pad.with_name(pad.name + ".tmp")
+        with lzma.open(xz) as src, open(tmp, "wb") as dst:
+            while True:
+                blok = src.read(1 << 22)
+                if not blok:
+                    break
+                dst.write(blok)
+        tmp.replace(pad)
+    return pad
+
+
+def gpkg_tabel(con):
+    return con.execute("select table_name from gpkg_contents where data_type = 'features'").fetchone()[0]
+
+
 def indeling():
     """CBS-buurtindeling 2025 voor heel NL, met wijknamen. Gecachet in data/."""
     pad = DATA / "cbs_indeling_2025_nl.csv"
     if pad.exists():
         return pd.read_csv(pad, dtype=str)
-    con = sqlite3.connect(RAW / "buurten.gpkg")
-    bu = pd.read_sql("select buurtcode, buurtnaam, wijkcode, gemeentecode, gemeentenaam from \"buurten.tmp\" "
-                     "where water != 'B'", con)
+    con = sqlite3.connect(gpkg(RAW))
+    bu = pd.read_sql("select buurtcode, buurtnaam, wijkcode, gemeentecode, gemeentenaam from \"%s\" "
+                     "where water != 'B'" % gpkg_tabel(con), con)
     wk = pd.DataFrame([f["properties"] for f in wfs(WFS_WB, "wijkenbuurten:wijken", ["wijkcode", "wijknaam"])])
     out = bu.merge(wk[["wijkcode", "wijknaam"]], on="wijkcode", how="left")
     out = out[["gemeentecode", "gemeentenaam", "wijkcode", "wijknaam", "buurtcode", "buurtnaam"]].sort_values("buurtcode")
@@ -129,15 +152,15 @@ def indeling():
 
 def indeling_2024():
     """CBS-buurtindeling 2024 (codes en namen), voor bronbuurten die nog de oude indeling volgen."""
-    con = sqlite3.connect(RAW24 / "buurten.gpkg")
-    tab = con.execute("select table_name from gpkg_contents").fetchone()[0]
+    con = sqlite3.connect(gpkg(RAW24))
+    tab = gpkg_tabel(con)
     return pd.read_sql('select buurtcode, buurtnaam, gemeentecode, gemeentenaam from "%s" where water != \'B\'' % tab,
                        con).astype(str)
 
 
 def gpkg_buurten(pad, waar):
     con = sqlite3.connect(pad)
-    tab = con.execute("select table_name from gpkg_contents").fetchone()[0]
+    tab = gpkg_tabel(con)
     rows = con.execute('select geom, buurtcode, gemeentecode from "%s" where water != \'B\'' % tab).fetchall()
     rows = [r for r in rows if waar(r[2])]
     return [(r[1], g) for r, g in zip(rows, shapely.from_wkb([gpkg_wkb(r[0]) for r in rows]))]
@@ -145,9 +168,9 @@ def gpkg_buurten(pad, waar):
 
 def maak_buurtgeo(g24):
     """Buurtcontouren: indeling 2025, behalve gemeenten waarvan de bron nog de indeling 2024 volgt."""
-    items = gpkg_buurten(RAW / "buurten.gpkg", lambda g: g not in g24)
+    items = gpkg_buurten(gpkg(RAW), lambda g: g not in g24)
     if g24:
-        items += gpkg_buurten(RAW24 / "buurten.gpkg", lambda g: g in g24)
+        items += gpkg_buurten(gpkg(RAW24), lambda g: g in g24)
     schrijf_geo("buurt", items)
 
 
@@ -478,7 +501,7 @@ def maak_profielen(src, ind, lid, rnamen):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--src", default=str(Path.home() / "Downloads"), help="map met de twee RPT_*-parquetbestanden")
-    ap.add_argument("--cbs", default=str(CBS), help="map met 2025/buurten.gpkg en 2024/buurten.gpkg (CBS Wijk- en Buurtkaart)")
+    ap.add_argument("--cbs", default=str(CBS), help="map met 2025/ en 2024/buurten.gpkg of buurten.gpkg.xz (CBS Wijk- en Buurtkaart)")
     ap.add_argument("--alleen-geo", action="store_true", help="alleen indeling en contouren")
     ap.add_argument("--alleen-nl", action="store_true", help="alleen het NL-totaal uit de gemeenten opnieuw")
     args = ap.parse_args()
@@ -492,9 +515,9 @@ def main():
         for f in (ELK_BRON, GAS_BRON):
             if not (src / f).exists():
                 sys.exit("Ontbreekt: %s" % (src / f))
-    for f in (RAW / "buurten.gpkg", RAW24 / "buurten.gpkg"):
-        if not f.exists():
-            sys.exit("Ontbreekt: %s (zie README, 'CBS-buurtgrenzen'; of geef --cbs)" % f)
+    for m in (RAW, RAW24):
+        if not any((m / f).exists() for f in ("buurten.gpkg", "buurten.gpkg.xz")):
+            sys.exit("Ontbreekt: %s (zie README, 'CBS-buurtgrenzen'; of geef --cbs)" % (m / "buurten.gpkg(.xz)"))
     DATA.mkdir(exist_ok=True)
     print("Indeling en contouren")
     ind = indeling()

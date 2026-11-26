@@ -201,7 +201,7 @@ def voorblad(gebieden, met_nl, datum):
     for r in regels:
         d.text((m, y), r, font=font(38), fill="#444444")
         y += 62
-    d.text((m, A4[1] - 200), f"Gemaakt op {datum} met gebiedsprofielen_nl/maak_pdf.py", font=font(32), fill="#888888")
+    d.text((m, A4[1] - 200), f"Gemaakt op {datum} met maak_pdf.py (github.com/Zenmo/gebiedsprofielen)", font=font(32), fill="#888888")
     return p
 
 

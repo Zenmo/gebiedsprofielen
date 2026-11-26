@@ -2,4 +2,6 @@
 data/
 __pycache__/
 pdf/
-bron/
+# Uitgepakte CBS-buurtgrenzen (in git staat de .xz-versie).
+bron/**/*.gpkg
+bron/**/*.gpkg.tmp
