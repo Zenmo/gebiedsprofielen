@@ -9,8 +9,12 @@ klik naast de kaart of met Esc toont het paneel het totaal van heel Nederland.
 
 Bron: de landelijke **Energiegebiedsprofielen** per buurt van de netbeheerders
 (<https://data.partnersinenergie.nl/producten/energiegebiedsprofielen>), periode
-1-10-2025 t/m 30-9-2026. Wat daarin gemeten en wat berekend is staat in
+1-10-2025 t/m 30-9-2026. Wat daarin gemeten en wat berekend is staat in de repo
+Zenmo/Drechtsteden_RES, in
 `Zenmo-ZERO-Drechtsteden/data_Drechtsteden/data_drechtsteden/gebiedsprofielen/README.md`.
+
+Deze viewer komt uit die repo (map `gebiedsprofielen_nl/`) en staat hier apart, zodat hij
+als website gepubliceerd kan worden op <https://gebiedsprofielen.lux.energy>.
 
 ## Starten
 
@@ -19,6 +23,7 @@ Eenmalig de data klaarzetten (ongeveer 3 minuten, ruim 4 GB in `data/`, niet in 
 ```
 python build_data.py                  # zoekt de twee RPT_*-bestanden in ~/Downloads
 python build_data.py --src D:\map     # of ergens anders
+python build_data.py --cbs D:\cbs     # CBS-buurtgrenzen ergens anders dan bron/cbs_wijkenbuurten
 ```
 
 Daarna elke keer:
@@ -29,14 +34,24 @@ python serve.py                       # http://127.0.0.1:8766
 
 Nodig: Python met `numpy`, `pandas`, `pyarrow` en `shapely`. `build_data.py` haalt
 één keer de wijknamen en de contouren van gemeenten, RES-regio's en provincies op bij
-PDOK (CBS-gebiedsindelingen 2025); de buurtcontouren komen uit
-`data_Generic/RES/data_loader/raw/cbs_wijkenbuurten/2025/buurten.gpkg`.
+PDOK (CBS-gebiedsindelingen 2025); de buurtcontouren komen uit de CBS-buurtgrenzen
+hieronder.
+
+### CBS-buurtgrenzen
+
+`build_data.py` heeft de CBS Wijk- en Buurtkaart van 2025 en 2024 nodig als GeoPackage, laag
+`buurten`, in `bron/cbs_wijkenbuurten/2025/buurten.gpkg` en `bron/cbs_wijkenbuurten/2024/buurten.gpkg`
+(niet in git; een andere map kan met `--cbs`). Bron: de PDOK-WFS
+`https://service.pdok.nl/cbs/wijkenbuurten/<jaar>/wfs/v1_0`, featuretype
+`wijkenbuurten:buurten`. Die WFS geeft maximaal 1000 features per verzoek, dus haal
+ze in tegels op (bbox) of neem ze over uit de data_loader van Zenmo/Drechtsteden_RES
+(`data_Generic/RES/data_loader/raw/cbs_wijkenbuurten/`, gemaakt door `download_sources.py`).
 
 Waarom een server en geen los HTML-bestand: alle buurtprofielen samen zijn ruim 4 GB.
 De pagina laadt alleen de kaart en de kerncijfers, en vraagt per klik één profiel op
 (ongeveer 300 kB).
 
-## Wat er in deze map staat
+## Wat er in deze repo staat
 
 | Bestand | Rol |
 |---|---|
@@ -51,7 +66,7 @@ De pagina laadt alleen de kaart en de kerncijfers, en vraagt per klik één prof
   worden gekoppeld aan de CBS-buurtcodes 2025: op gemeente + wijk + buurtnaam, daarna
   met namen zonder apostrofs en accenten, daarna op gemeente + buurtnaam.
 - **Vangnet indeling 2024.** Wat dan nog niet koppelt, wordt gezocht in de
-  CBS-indeling 2024 (`data_Generic/.../cbs_wijkenbuurten/2024/buurten.gpkg`):
+  CBS-indeling 2024 (`bron/cbs_wijkenbuurten/2024/buurten.gpkg`):
   - een buurt met een code die ook in 2025 bestaat, is alleen hernoemd en telt gewoon
     mee onder die code;
   - een code die in 2025 niet meer bestaat, betekent dat de bron voor die gemeente nog

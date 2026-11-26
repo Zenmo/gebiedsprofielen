@@ -21,13 +21,14 @@ reeks op een doorlopende as: plaats i = 1-10-2025 00:00 lokale tijd + i kwartier
 plaatsen, het ontbrekende uur van 29-3-2026 geen.
 
 Koppeling: de bron noemt buurten bij naam (gemeente, wijk, buurt). Die worden
-gekoppeld aan de CBS-indeling 2025 (buurten.gpkg uit de data_loader + wijknamen via
-PDOK). Een buurt die niet koppelt telt wel mee in zijn gemeente, maar staat niet
+gekoppeld aan de CBS-indeling 2025 (buurten.gpkg van de CBS Wijk- en Buurtkaart +
+wijknamen via PDOK). Een buurt die niet koppelt telt wel mee in zijn gemeente, maar staat niet
 op de buurtkaart.
 
 Gebruik:
     python build_data.py                    # bronbestanden in ~/Downloads
     python build_data.py --src D:\\map
+    python build_data.py --cbs D:\\cbs      # map met 2025/ en 2024/buurten.gpkg
     python build_data.py --alleen-geo       # alleen contouren en indeling opnieuw
 
 Nodig: numpy, pandas, pyarrow, shapely. Netwerk voor PDOK (één keer; daarna gecachet).
@@ -53,10 +54,12 @@ import shapely
 from shapely.geometry import shape
 
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent
 DATA = HERE / "data"
-RAW = REPO / "Zenmo-ZERO-Drechtsteden" / "data_Generic" / "RES" / "data_loader" / "raw" / "cbs_wijkenbuurten" / "2025"
-RAW24 = RAW.parent / "2024"
+# CBS Wijk- en Buurtkaart als GeoPackage: <cbs>/2025/buurten.gpkg en <cbs>/2024/buurten.gpkg.
+# Standaard ./bron/cbs_wijkenbuurten (niet in git); anders met --cbs.
+CBS = HERE / "bron" / "cbs_wijkenbuurten"
+RAW = CBS / "2025"
+RAW24 = CBS / "2024"
 WFS_WB = "https://service.pdok.nl/cbs/wijkenbuurten/2025/wfs/v1_0"
 WFS_GI = "https://service.pdok.nl/cbs/gebiedsindelingen/2025/wfs/v1_0"
 
@@ -475,9 +478,12 @@ def maak_profielen(src, ind, lid, rnamen):
 def main():
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--src", default=str(Path.home() / "Downloads"), help="map met de twee RPT_*-parquetbestanden")
+    ap.add_argument("--cbs", default=str(CBS), help="map met 2025/buurten.gpkg en 2024/buurten.gpkg (CBS Wijk- en Buurtkaart)")
     ap.add_argument("--alleen-geo", action="store_true", help="alleen indeling en contouren")
     ap.add_argument("--alleen-nl", action="store_true", help="alleen het NL-totaal uit de gemeenten opnieuw")
     args = ap.parse_args()
+    global RAW, RAW24
+    RAW, RAW24 = Path(args.cbs) / "2025", Path(args.cbs) / "2024"
     if args.alleen_nl:
         maak_nl()
         return
@@ -486,6 +492,9 @@ def main():
         for f in (ELK_BRON, GAS_BRON):
             if not (src / f).exists():
                 sys.exit("Ontbreekt: %s" % (src / f))
+    for f in (RAW / "buurten.gpkg", RAW24 / "buurten.gpkg"):
+        if not f.exists():
+            sys.exit("Ontbreekt: %s (zie README, 'CBS-buurtgrenzen'; of geef --cbs)" % f)
     DATA.mkdir(exist_ok=True)
     print("Indeling en contouren")
     ind = indeling()
