@@ -733,7 +733,8 @@ function reeksen(){
     bron = [{naam:"Netto (afname − invoeding)", kleur:cI, y:n, soort:"elk"}];
   } else {
     /* invoeding onder de nul, afname erboven */
-    bron = [{naam:"Afname", kleur:c1, y:PROF.af, soort:"elk"}, {naam:"Invoeding", kleur:c2, y:PROF.inv, soort:"elk", neg:true}];
+    /* zelfde kleuren als de kaart (netto per jaar): afname oranje, invoeding blauw */
+    bron = [{naam:"Afname", kleur:c2, y:PROF.af, soort:"elk"}, {naam:"Invoeding", kleur:c1, y:PROF.inv, soort:"elk", neg:true}];
   }
   var eenheid = gas ? (P.eenh === "kw" ? "kW" : "m³/u") : "kW";
   var out = {eenheid:eenheid, xsoort: w === "ldc" ? "uren" : "tijd", series:[],
