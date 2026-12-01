@@ -1,0 +1,23 @@
+# Quadlet file
+[Container]
+ContainerName=gebiedsprofielen
+Image=ghcr.io/zenmo/gebiedsprofielen:latest
+
+Network=traefik
+
+Label=traefik.enable=true
+Label="traefik.http.routers.gebiedsprofielen.rule=Host(`gebiedsprofielen.lux.energy`)"
+Label=traefik.http.routers.gebiedsprofielen.tls.certResolver=DNSimpleChallenge
+Label=traefik.http.routers.gebiedsprofielen.tls.domains[0].main=*.lux.energy
+Label=traefik.http.services.gebiedsprofielen.loadbalancer.server.port=80
+
+# Meer sites toestaan om de viewer in een iframe te tonen (standaard: lux.energy en *.lux.energy):
+#Environment="FRAME_ANCESTORS='self' https://lux.energy https://*.lux.energy https://voorbeeld.nl"
+
+[Service]
+Restart=always
+# Het pullen van de image (~1 GB) kan even duren.
+TimeoutStartSec=900
+
+[Install]
+WantedBy=default.target

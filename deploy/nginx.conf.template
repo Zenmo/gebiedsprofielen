@@ -1,0 +1,46 @@
+# nginx-config voor gebiedsprofielen.lux.energy.
+# Het nginx-image zet dit bij het starten om naar /etc/nginx/conf.d/default.conf en vult
+# daarbij ${FRAME_ANCESTORS} in (zie Containerfile en gebiedsprofielen.container).
+
+server {
+    listen 80;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+    server_tokens off;
+
+    # Van de data staan alleen .gz-bestanden in de image. gzip_static stuurt die mee
+    # onder de naam zonder .gz; gunzip pakt ze uit voor een client zonder gzip.
+    gzip_static always;
+    gunzip on;
+    # index.html en time.json staan ongecomprimeerd en worden onderweg gecomprimeerd.
+    gzip on;
+    gzip_types application/json application/geo+json;
+
+    # Let op: add_header op locatieniveau vervangt die van het serverniveau;
+    # daarom staan de beveiligingsheaders in elke locatie.
+
+    location = /index.html {
+        add_header Cache-Control "no-cache" always;
+        add_header Content-Security-Policy "frame-ancestors ${FRAME_ANCESTORS}" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    location /data/ {
+        types {
+            application/json json;
+            application/geo+json geojson;
+        }
+        default_type application/json;
+        # Data verandert ongeveer eens per kwartaal; een dag cachen is ruim veilig.
+        # Zonder "always": een 404 wordt niet een dag lang gecachet.
+        add_header Cache-Control "public, max-age=86400";
+        add_header Content-Security-Policy "frame-ancestors ${FRAME_ANCESTORS}" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+
+    location / {
+        add_header Content-Security-Policy "frame-ancestors ${FRAME_ANCESTORS}" always;
+        add_header X-Content-Type-Options "nosniff" always;
+    }
+}

@@ -5,3 +5,5 @@ pdf/
 # Uitgepakte CBS-buurtgrenzen (in git staat de .xz-versie).
 bron/**/*.gpkg
 bron/**/*.gpkg.tmp
+# Website-data van split_data.py (~1 GB), gaat in de image, niet in git.
+site/

@@ -1,101 +1,82 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-serve.py — lokale server voor de NL-viewer van de energiegebiedsprofielen.
+serve.py — lokale server voor de viewer, gelijk aan wat nginx online doet.
 
     python serve.py                 # http://127.0.0.1:8766
     python serve.py --port 9000
 
-Serveert index.html en de kaart- en metabestanden uit ./data, en per klik één
-profiel:
+Serveert index.html en de statische data uit ./site/data (van split_data.py) onder
+/data/. Van de data staan alleen .gz-bestanden op schijf; een verzoek om
+data/series/buurt/BU05050101.json krijgt BU05050101.json.gz met Content-Encoding: gzip
+(of uitgepakt, als de client geen gzip aanneemt).
 
-    GET /api/profiel?laag=buurt&code=BU05050101
-
-geeft float32 little-endian: afname (35040 kwartieren, kWh), invoeding (35040,
-kWh), gas (8760 uren, m³). NaN = geen gegevens. De tijdas staat in data/tijd.json.
-
-Draai eerst build_data.py. Nodig: numpy.
+Draai eerst build_data.py en split_data.py. Alleen de standaardbibliotheek nodig.
 """
 
 import argparse
-import json
+import gzip
+import mimetypes
+import posixpath
 import urllib.parse
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import numpy as np
-
 HERE = Path(__file__).resolve().parent
-DATA = HERE / "data"
-LAGEN = ("buurt", "gemeente", "res", "provincie", "nl")
-ELK_N, GAS_N = 35040, 8760
+TYPES = {".json": "application/json", ".geojson": "application/geo+json", ".html": "text/html; charset=utf-8"}
 
 
-class Opslag:
-    def __init__(self):
-        self.index, self.elk, self.gas = {}, {}, {}
-        for laag in LAGEN:
-            meta = DATA / ("%s_meta.json" % laag)
-            if not meta.exists():
-                continue
-            codes = json.loads(meta.read_text(encoding="utf-8"))["codes"]
-            n = len(codes)
-            self.index[laag] = {c: i for i, c in enumerate(codes)}
-            self.elk[laag] = np.memmap(DATA / ("%s_elk.f32" % laag), "<f4", "r", shape=(n, 2 * ELK_N))
-            self.gas[laag] = np.memmap(DATA / ("%s_gas.f32" % laag), "<f4", "r", shape=(n, GAS_N))
-        if not self.index:
-            raise SystemExit("Geen data in %s. Draai eerst: python build_data.py" % DATA)
-
-    def profiel(self, laag, code):
-        i = self.index.get(laag, {}).get(code)
-        if i is None:
-            return None
-        return np.asarray(self.elk[laag][i]).tobytes() + np.asarray(self.gas[laag][i]).tobytes()
-
-
-class Handler(SimpleHTTPRequestHandler):
-    opslag = None
-
-    def __init__(self, *a, **kw):
-        super().__init__(*a, directory=str(HERE), **kw)
+class Handler(BaseHTTPRequestHandler):
+    site = HERE / "site" / "data"
 
     def log_message(self, fmt, *args):  # alleen fouten tonen
-        if args and str(args[1]).startswith(("4", "5")):
+        if len(args) > 1 and str(args[1]).startswith(("4", "5")):
             super().log_message(fmt, *args)
 
-    def end_headers(self):
+    def stuur(self, body, ctype, gz=False, head=False):
+        self.send_response(200)
+        self.send_header("Content-Type", ctype)
+        if gz:
+            self.send_header("Content-Encoding", "gzip")
+        self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
-        super().end_headers()
-
-    def do_GET(self):
-        u = urllib.parse.urlparse(self.path)
-        if u.path == "/api/profiel":
-            q = urllib.parse.parse_qs(u.query)
-            body = self.opslag.profiel(q.get("laag", [""])[0], q.get("code", [""])[0])
-            if body is None:
-                self.send_error(404, "onbekend gebied")
-                return
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
+        self.end_headers()
+        if not head:
             self.wfile.write(body)
-            return
-        # Alleen de pagina en de json-bestanden; de grote .f32-bestanden niet.
-        if u.path.endswith(".f32") or u.path.endswith(".py") or u.path.endswith(".log"):
-            self.send_error(404)
-            return
-        super().do_GET()
+
+    def do_HEAD(self):
+        self.do_GET(head=True)
+
+    def do_GET(self, head=False):
+        pad = posixpath.normpath(urllib.parse.unquote(urllib.parse.urlparse(self.path).path))
+        if pad in ("/", "/index.html"):
+            return self.stuur((HERE / "index.html").read_bytes(), TYPES[".html"], head=head)
+        if not pad.startswith("/data/") or ".." in pad:
+            return self.send_error(404)
+        f = self.site / pad[len("/data/"):]
+        ctype = TYPES.get(f.suffix, mimetypes.guess_type(f.name)[0] or "application/octet-stream")
+        if f.is_file():
+            return self.stuur(f.read_bytes(), ctype, head=head)
+        fgz = f.with_name(f.name + ".gz")
+        if fgz.is_file():
+            body = fgz.read_bytes()
+            if "gzip" in self.headers.get("Accept-Encoding", ""):
+                return self.stuur(body, ctype, gz=True, head=head)
+            return self.stuur(gzip.decompress(body), ctype, head=head)
+        self.send_error(404)
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Lokale server voor de NL-viewer.")
+    ap = argparse.ArgumentParser(description="Lokale server voor de viewer.")
     ap.add_argument("--port", type=int, default=8766)
     ap.add_argument("--host", default="127.0.0.1")
+    ap.add_argument("--site", default=str(Handler.site), help="uitvoer van split_data.py")
     args = ap.parse_args()
-    Handler.opslag = Opslag()
+    Handler.site = Path(args.site)
+    if not (Handler.site / "time.json").exists():
+        raise SystemExit("Geen data in %s. Draai eerst: python build_data.py && python split_data.py" % Handler.site)
     srv = ThreadingHTTPServer((args.host, args.port), Handler)
-    print("NL-viewer: http://%s:%d   (Ctrl+C om te stoppen)" % (args.host, args.port), flush=True)
+    print("Viewer: http://%s:%d   (Ctrl+C om te stoppen)" % (args.host, args.port), flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

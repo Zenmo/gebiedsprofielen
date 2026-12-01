@@ -1,0 +1,6 @@
+# Bouwcontext voor deploy/Containerfile: alleen wat in de image hoort
+# (niet de 4 GB in data/ of de CBS-bronbestanden).
+*
+!index.html
+!site/data
+!deploy/nginx.conf.template
