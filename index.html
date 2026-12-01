@@ -237,7 +237,13 @@ function fmtM3(v){
   if(a >= 1e3) return fmtNum(v/1e3) + " dzd m³";
   return fmtNum(v) + " m³";
 }
-function fmtM3h(v){ return (v == null || v !== v) ? "–" : (Math.abs(v) >= 1e3 ? fmtNum(v/1e3) + " dzd m³/u" : fmtNum(v) + " m³/u"); }
+function fmtM3h(v){
+  if(v == null || v !== v) return "–";
+  var a = Math.abs(v);
+  if(a >= 1e6) return fmtNum(v/1e6) + " mln m³/u";
+  if(a >= 1e3) return fmtNum(v/1e3) + " dzd m³/u";
+  return fmtNum(v) + " m³/u";
+}
 
 /* Nederlandse tijd: UTC + 1 u, in zomertijd + 2 u */
 var Z1a = Date.UTC(2025,2,30,1), Z1b = Date.UTC(2025,9,26,1), Z2a = Date.UTC(2026,2,29,1), Z2b = Date.UTC(2026,9,25,1);
@@ -790,7 +796,8 @@ function reeksen(){
   var top = 0;
   out.series.forEach(function(s){ for(var k = 0; k < s.y.length; k++){ var a = Math.abs(s.y[k]); if(a > top) top = a; } });
   var schaal = out.eenheid === "kW" ? (top >= 2e7 ? [1e6, "GW"] : top >= 2e4 ? [1e3, "MW"] : null)
-             : out.eenheid === "m³/u" && top >= 2e4 ? [1e3, "dzd m³/u"] : null;
+             : out.eenheid === "m³/u" ? (top >= 2e6 ? [1e6, "mln m³/u"] : top >= 2e4 ? [1e3, "dzd m³/u"] : null)
+             : null;
   if(schaal){
     out.eenheid = schaal[1];
     out.series.forEach(function(s){ s.y = Float32Array.from(s.y, function(v){ return v / schaal[0]; }); });
