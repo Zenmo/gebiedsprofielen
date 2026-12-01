@@ -155,17 +155,25 @@ viewer én alle data (ongeveer 0,8 GB) en staat op `ghcr.io/zenmo/gebiedsprofiel
 | `gebiedsprofielen.container` | Podman Quadlet: Traefik-labels voor `gebiedsprofielen.lux.energy` |
 | `deploy.sh` | kopieert de Quadlet naar prodpods, pullt de image en herstart de dienst |
 
+`.github/workflows/deploy.yml` draait `deploy.sh` op GitHub, met het repo-secret
+`SSH_PRIVATE_KEY` (sleutel voor `root@prodpods.zenmo.com`), en controleert daarna of de site
+antwoordt. Hij start alleen met de hand en bouwt niets: de image komt van je eigen machine,
+omdat de data niet in git staat.
+
 **Bijwerken** (nieuwe brondata, ongeveer eens per kwartaal; of een wijziging in de viewer):
 
 ```
 python build_data.py                  # alleen bij nieuwe brondata
 python split_data.py                  # idem
-sh deploy/build.sh                    # image bouwen
+sh deploy/build.sh                    # image bouwen (~10 minuten)
 podman run --rm -p 127.0.0.1:8080:80 ghcr.io/zenmo/gebiedsprofielen:latest   # testen op http://127.0.0.1:8080
 podman login ghcr.io                  # eenmalig, met een token met write:packages voor Zenmo
 sh deploy/build.sh --push             # bouwen en pushen
-sh deploy/deploy.sh                   # online zetten (SSH als root op prodpods nodig)
 ```
+
+Dan online zetten: op GitHub, Actions → **Deploy naar prodpods** → *Run workflow*. Of
+`gh workflow run deploy.yml --repo Zenmo/gebiedsprofielen`. (Met eigen SSH-toegang als root tot
+prodpods kan ook `sh deploy/deploy.sh`.)
 
 Na de eerste push staat een nieuw package op GitHub soms op privé; zet het dan in de
 package-instellingen op publiek, anders kan prodpods het niet pullen.
@@ -174,7 +182,7 @@ package-instellingen op publiek, anders kan prodpods het niet pullen.
 iframe. Alleen pagina's op `lux.energy` en `*.lux.energy` mogen hem in een iframe tonen
 (`Content-Security-Policy: frame-ancestors`). Een andere site toestaan kan zonder nieuwe image:
 zet `Environment="FRAME_ANCESTORS='self' https://lux.energy https://*.lux.energy https://andere.site"`
-in `gebiedsprofielen.container` en draai `deploy.sh`. De keuze in de viewer (laag, gebied,
+in `gebiedsprofielen.container` en start de deploy-workflow. De keuze in de viewer (laag, gebied,
 weergave) staat in de URL-hash van de viewer zelf; in een iframe ziet de bezoeker die niet in
 de adresbalk.
 

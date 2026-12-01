@@ -1,0 +1,40 @@
+name: Deploy naar prodpods
+
+# Handmatig starten (Actions → "Deploy naar prodpods" → Run workflow), nadat de image
+# lokaal is gebouwd en gepusht met deploy/build.sh --push. Deze workflow bouwt niets:
+# de data staat niet in git. Hij zet alleen de Quadlet op prodpods, pullt de image en
+# herstart de dienst, net als de deploy-stap van Zenmo/lux-docs.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-prodpods
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install SSH key
+        uses: shimataro/ssh-key-action@v2
+        with:
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          known_hosts: prodpods.zenmo.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB9QSQTFJtC1QzZ/iBdR6QfIQ8IFFw9ow14PN68fulC7
+
+      - name: Deploy
+        run: sh deploy/deploy.sh
+
+      - name: Check https://gebiedsprofielen.lux.energy
+        run: |
+          for i in $(seq 1 30); do
+            if curl -fsS -o /dev/null https://gebiedsprofielen.lux.energy/data/time.json \
+               && curl -fsS -o /dev/null https://gebiedsprofielen.lux.energy/data/series/nl/NL.json; then
+              echo "Online: https://gebiedsprofielen.lux.energy"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "gebiedsprofielen.lux.energy antwoordt na 5 minuten nog niet" >&2
+          exit 1
