@@ -157,7 +157,8 @@ viewer én alle data (ongeveer 0,8 GB) en staat op `ghcr.io/zenmo/gebiedsprofiel
 
 `.github/workflows/deploy.yml` draait `deploy.sh` op GitHub, met het repo-secret
 `SSH_PRIVATE_KEY` (sleutel voor `root@prodpods.zenmo.com`), en controleert daarna of de site
-antwoordt. Hij start alleen met de hand en bouwt niets: de image komt van je eigen machine,
+de viewer en de data serveert. Alleen op status 200 letten is niet genoeg: een onbekend
+`*.lux.energy`-subdomein valt terug op de lux.energy-website, die overal 200 geeft. Hij start alleen met de hand en bouwt niets: de image komt van je eigen machine,
 omdat de data niet in git staat.
 
 **Bijwerken** (nieuwe brondata, ongeveer eens per kwartaal; of een wijziging in de viewer):
