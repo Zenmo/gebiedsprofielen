@@ -1,0 +1,13 @@
+# Statische website gebiedsprofielen.lux.energy: nginx met de viewer en alle data.
+# Bouwen met deploy/build.sh (vanaf de repo-root als context); zie README, "Online zetten".
+FROM docker.io/library/nginx:stable-alpine
+
+# Sites die de viewer in een iframe mogen tonen. Uitbreiden kan zonder nieuwe image,
+# met Environment= in gebiedsprofielen.container.
+ENV FRAME_ANCESTORS="'self' https://lux.energy https://*.lux.energy"
+
+# Eerst de data (groot, verandert eens per kwartaal), dan de pagina en de config, zodat
+# een wijziging in de viewer alleen een kleine nieuwe laag geeft.
+COPY site/data /usr/share/nginx/html/data
+COPY index.html /usr/share/nginx/html/index.html
+COPY deploy/nginx.conf.template /etc/nginx/templates/default.conf.template

@@ -1,6 +1,6 @@
 # Energiegebiedsprofielen — viewer voor heel Nederland
 
-Een lokale webpagina met een kaart van Nederland. Kies een laag (buurten,
+Een webpagina met een kaart van Nederland, online op <https://gebiedsprofielen.lux.energy>. Kies een laag (buurten,
 gemeenten, RES-regio's of provincies), kleur de kaart naar jaarverbruik of piek,
 en klik op een gebied om de profielen te zien: kwartier- of uurwaarden,
 daggemiddelde, dagpiek of belastingduurkromme. Dat kan voor elektriciteit (afname
@@ -12,18 +12,25 @@ Bron: de landelijke **Energiegebiedsprofielen** per buurt van de netbeheerders
 1-10-2025 t/m 30-9-2026. Wat daarin gemeten en wat berekend is, en de valkuilen van de
 data, staat in [`docs/bron.md`](docs/bron.md).
 
-De viewer is begonnen in de repo Zenmo/Drechtsteden_RES en staat hier apart, zodat hij als
-website gepubliceerd kan worden op <https://gebiedsprofielen.lux.energy>. Alles wat nodig
-is staat in deze repo, behalve de twee landelijke downloads (te groot voor git).
+De viewer is begonnen in de repo Zenmo/Drechtsteden_RES. Alles wat nodig is staat in deze
+repo, behalve de twee landelijke downloads (te groot voor git).
 
 ## Starten
 
-Eenmalig de data klaarzetten (ongeveer 3 minuten, ruim 4 GB in `data/`, niet in git):
+Eenmalig (en bij nieuwe brondata) de data klaarzetten, in twee stappen. Eerst
+`build_data.py` (ongeveer 3 minuten, ruim 4 GB in `data/`, niet in git):
 
 ```
 python build_data.py                  # zoekt de twee RPT_*-bestanden in ~/Downloads
 python build_data.py --src D:\map     # of ergens anders
 python build_data.py --cbs D:\cbs     # andere CBS-buurtgrenzen dan bron/cbs_wijkenbuurten
+```
+
+Dan `split_data.py` (ongeveer 2,5 minuut): zet `data/` om in de statische website-data in
+`site/data/` (0,7 GB, niet in git), zie [Formaat van de website-data](#formaat-van-de-website-data):
+
+```
+python split_data.py
 ```
 
 Daarna elke keer:
@@ -44,9 +51,9 @@ xz-gecomprimeerd: `bron/cbs_wijkenbuurten/<jaar>/buurten.gpkg.xz` (23 MB per jaa
 `build_data.py` pakt ze bij het eerste gebruik zelf uit. Herkomst en hoe je ze ververst:
 [`bron/cbs_wijkenbuurten/README.md`](bron/cbs_wijkenbuurten/README.md).
 
-Waarom een server en geen los HTML-bestand: alle buurtprofielen samen zijn ruim 4 GB.
-De pagina laadt alleen de kaart en de kerncijfers, en vraagt per klik één profiel op
-(ongeveer 300 kB).
+Waarom een server en geen los HTML-bestand: alle buurtprofielen samen zijn honderden MB's.
+De pagina laadt per laag één kaartbestand en vraagt per klik één profiel op (één JSON-bestand,
+gezipt ongeveer 50 kB). Elke statische webserver kan dat; `serve.py` is de lokale variant.
 
 ## Wat er in deze repo staat
 
@@ -56,8 +63,10 @@ De pagina laadt alleen de kaart en de kerncijfers, en vraagt per klik één prof
 | `bron/cbs_wijkenbuurten/` | CBS-buurtgrenzen 2025 en 2024 (xz), voor de koppeling en de buurtkaart |
 | `bron/slank_gpkg.py` | maakt die slanke CBS-bestanden uit een volledige download |
 | `docs/bron.md` | achtergrond bij de bron: wat gemeten is, wat berekend, en de valkuilen |
-| `serve.py` | lokale server: pagina, kaart- en metabestanden, en `/api/profiel?laag=…&code=…` |
+| `split_data.py` | `data/` → statische website-data in `site/data/`: GeoJSON per laag en één JSON-bestand per gebied |
+| `serve.py` | lokale server: `index.html` en `site/data/` onder `/data/`, zoals nginx online |
 | `index.html` | de viewer (geen externe bibliotheken, werkt offline) |
+| `deploy/` | image (nginx + viewer + data) en deploy naar prodpods, zie [Online zetten](#online-zetten) |
 | `maak_pdf.py` | screenshots van de viewer per gebied en weergave, samengevoegd tot een pdf |
 
 ## Hoe de getallen ontstaan
@@ -107,7 +116,7 @@ aardgas; mogelijk is het GV-gas vóór juni in MJ geleverd in plaats van m³ (ve
 niet bevestigd).
 
 De viewer laat de data zoals ze is, maar meet die sprong per gebied (`gsprong` in
-`*_meta.json`). Bij een factor boven 3 staat er een waarschuwing in het profiel en in de
+`*_meta.json` en in de GeoJSON). Bij een factor boven 3 staat er een waarschuwing in het profiel en in de
 tooltip, en een gestippelde lijn in de grafiek. Jaartotaal en winterpiek gas zijn voor
 die gebieden niet bruikbaar. Elektriciteit heeft zo'n sprong niet.
 
@@ -131,17 +140,62 @@ andere gebieden met `--gebied laag:code` (mag vaker), bijvoorbeeld
 `python maak_pdf.py --gebied buurt:BU05050108 --gebied gemeente:GM0590 --uit pdf/papendrecht.pdf`.
 Nodig: Edge of Chrome, en de Python-pakketten `Pillow` en `websockets`.
 
-## Delen
+## Online zetten
 
-- **Lokaal bij een collega**: deze map plus de twee downloads, en `build_data.py`
-  draaien. Werkt meteen, maar iedereen bouwt zelf de 4 GB.
-- **Op een website**: de pagina heeft alleen statische bestanden nodig als het profiel
-  per klik niet via `serve.py` komt maar met een HTTP Range-verzoek rechtstreeks uit
-  `<laag>_elk.f32` en `<laag>_gas.f32` wordt gelezen. Dat kan elke gewone webserver of
-  objectopslag (S3, Azure Blob, nginx, Apache). Nog niet ingebouwd.
-- **Als één bestand**: alleen haalbaar zonder de volledige buurtprofielen, bijvoorbeeld
-  kwartierwaarden voor NL, provincies, RES-regio's en gemeenten, en voor buurten alleen
-  kaart, kerncijfers en dagwaarden. Nog niet ingebouwd.
+<https://gebiedsprofielen.lux.energy> is een nginx-container op `prodpods.zenmo.com`, achter
+Traefik, op dezelfde manier als `docs.lux.energy` (repo Zenmo/lux-docs). De image bevat de
+viewer én alle data (ongeveer 0,8 GB) en staat op `ghcr.io/zenmo/gebiedsprofielen` (publiek).
+`*.lux.energy` wijst al naar prodpods en gebruikt het wildcardcertificaat via `DNSimpleChallenge`.
+
+| Bestand in `deploy/` | Rol |
+|---|---|
+| `Containerfile` | `nginx:stable-alpine` + `site/data` + `index.html` + config; context is de repo-root (zie `.containerignore`) |
+| `nginx.conf.template` | `gzip_static` + `gunzip` voor de `.gz`-data, cache-headers, en `frame-ancestors` |
+| `build.sh` | bouwt de image; met `--push` ook naar ghcr.io (tags `latest` en `<datum>-<commit>`) |
+| `gebiedsprofielen.container` | Podman Quadlet: Traefik-labels voor `gebiedsprofielen.lux.energy` |
+| `deploy.sh` | kopieert de Quadlet naar prodpods, pullt de image en herstart de dienst |
+
+**Bijwerken** (nieuwe brondata, ongeveer eens per kwartaal; of een wijziging in de viewer):
+
+```
+python build_data.py                  # alleen bij nieuwe brondata
+python split_data.py                  # idem
+sh deploy/build.sh                    # image bouwen
+podman run --rm -p 127.0.0.1:8080:80 ghcr.io/zenmo/gebiedsprofielen:latest   # testen op http://127.0.0.1:8080
+podman login ghcr.io                  # eenmalig, met een token met write:packages voor Zenmo
+sh deploy/build.sh --push             # bouwen en pushen
+sh deploy/deploy.sh                   # online zetten (SSH als root op prodpods nodig)
+```
+
+Na de eerste push staat een nieuw package op GitHub soms op privé; zet het dan in de
+package-instellingen op publiek, anders kan prodpods het niet pullen.
+
+**Insluiten.** De viewer is een losse site. lux.energy linkt ernaar of toont hem in een
+iframe. Alleen pagina's op `lux.energy` en `*.lux.energy` mogen hem in een iframe tonen
+(`Content-Security-Policy: frame-ancestors`). Een andere site toestaan kan zonder nieuwe image:
+zet `Environment="FRAME_ANCESTORS='self' https://lux.energy https://*.lux.energy https://andere.site"`
+in `gebiedsprofielen.container` en draai `deploy.sh`. De keuze in de viewer (laag, gebied,
+weergave) staat in de URL-hash van de viewer zelf; in een iframe ziet de bezoeker die niet in
+de adresbalk.
+
+## Formaat van de website-data
+
+`split_data.py` schrijft naar `site/data/`; online staat dat onder
+`https://gebiedsprofielen.lux.energy/data/`. Van de kaart en de reeksen staan alleen
+`.gz`-bestanden op schijf; vraag ze op zonder `.gz` (nginx en `serve.py` sturen ze gezipt mee).
+
+| Bestand | Inhoud |
+|---|---|
+| `map/<laag>.geojson` | GeoJSON-FeatureCollection per laag (`buurt`, `gemeente`, `res`, `provincie`, `nl`), WGS84, 5 decimalen (contouren vereenvoudigd op 6–80 m) |
+| `series/<laag>/<code>.json` | per gebied `{"code", "af", "inv", "gas"}`: `af` en `inv` in kWh per kwartier (35.040 waarden), `gas` in m³ per uur (8.760), afgerond op 4 significante cijfers, `null` = geen gegevens |
+| `time.json` | begin (UTC) en stap van beide tijdassen (= `data/tijd.json`) |
+
+Per feature in de GeoJSON: `id` en `code` (CBS-code, `RES`-code, of `NL`), `naam`, `ouder`
+(bovenliggende gebieden), `nbuurt` (aantal buurten), en de kerncijfers: `af`, `inv`, `net`
+(jaartotaal in MWh), `afp`, `invp`, `netp` (piek in kW), `netm` (laagste netto in kW), `gas` (m³
+per jaar), `gasp` (piek in m³/u), `dek_e`, `dek_g` (aandeel kwartieren/uren met gegevens) en
+`gsprong` (gassprong op 1-6-2026, zie hierboven). `geometry` is een MultiPolygon, of `null`
+voor heel Nederland. Buurten op de kaart zonder gegevens hebben alleen `code`.
 
 ## Formaat van `data/`
 

@@ -1,0 +1,4 @@
+# Scripts en serverconfig met LF, ook bij een checkout op Windows.
+*.sh text eol=lf
+deploy/* text eol=lf
+.containerignore text eol=lf

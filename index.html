@@ -277,33 +277,59 @@ var KLASSEN = null;
 
 function laad(url){ return fetch(url).then(function(r){ if(!r.ok) throw new Error(url + ": " + r.status); return r; }); }
 
+/* WGS84 -> RD, benaderingsformules van Schreutelkamp & Strang van Hees (ongeveer een meter
+   nauwkeurig). De kaart rekent in RD; split_data.py rekent de andere kant op. */
+var RD_X = [[0,1,190094.945],[1,1,-11832.228],[2,1,-114.221],[0,3,-32.391],[1,0,-0.705],
+            [3,1,-2.340],[1,3,-0.608],[0,2,-0.008],[2,3,0.148]];
+var RD_Y = [[1,0,309056.544],[0,2,3638.893],[2,0,73.077],[1,2,-157.984],[3,0,59.788],
+            [0,1,0.433],[2,2,-6.439],[1,1,-0.032],[0,4,0.092],[1,4,-0.054]];
+function naarRD(lon, lat){
+  var df = 0.36 * (lat - 52.15517440), dl = 0.36 * (lon - 5.38720621), x = 155000, y = 463000, k, t;
+  for(k = 0; k < RD_X.length; k++){ t = RD_X[k]; x += t[2] * Math.pow(df, t[0]) * Math.pow(dl, t[1]); }
+  for(k = 0; k < RD_Y.length; k++){ t = RD_Y[k]; y += t[2] * Math.pow(df, t[0]) * Math.pow(dl, t[1]); }
+  return [x, y];
+}
+
+/* Eén GeoJSON per laag (split_data.py): per gebied de kerncijfers als properties en de
+   contour als MultiPolygon in WGS84. Gebieden zonder contour (heel NL) hebben geometry null;
+   kaartvlakken zonder data hebben alleen een code. */
+var STATS = ["af","inv","net","afp","invp","netp","netm","gas","gasp","dek_e","dek_g","gsprong"];
 function laadLaag(laag){
   if(L[laag]) return L[laag].p;
   var o = {};
   L[laag] = o;
-  o.p = Promise.all([laad("data/" + laag + "_meta.json").then(function(r){ return r.json(); }),
-                     laag === "nl" ? Promise.resolve({bbox:null, features:[]})      /* NL-totaal: geen eigen kaartvlak */
-                                   : laad("data/" + laag + "_geo.json").then(function(r){ return r.json(); })])
-    .then(function(x){
-      var meta = x[0], geo = x[1], idx = {};
-      meta.codes.forEach(function(c, i){ idx[c] = i; });
-      o.meta = meta; o.bbox = geo.bbox; o.byCode = {};
-      o.feats = geo.features.map(function(f){
-        var p = new Path2D(), x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-        f.r.forEach(function(r){
-          var x = r[0], y = r[1];
-          p.moveTo(x, y);
-          if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
-          for(var k = 2; k < r.length; k += 2){
-            x += r[k]; y += r[k+1]; p.lineTo(x, y);
-            if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
-          }
-          p.closePath();
-        });
-        var ft = { c:f.c, i:idx[f.c], p:p, b:[x0, y0, x1, y1] };
-        o.byCode[f.c] = ft;
-        return ft;
+  o.p = laad("data/map/" + laag + ".geojson").then(function(r){ return r.json(); })
+    .then(function(geo){
+      var meta = {laag:laag, codes:[], namen:[], ouder:[], nbuurt:[], stats:{}}, idx = {};
+      STATS.forEach(function(k){ meta.stats[k] = []; });
+      geo.features.forEach(function(f){
+        var q = f.properties;
+        if(q.naam === undefined) return;
+        idx[q.code] = meta.codes.length;
+        meta.codes.push(q.code); meta.namen.push(q.naam); meta.ouder.push(q.ouder); meta.nbuurt.push(q.nbuurt);
+        STATS.forEach(function(k){ meta.stats[k].push(q[k]); });
       });
+      var X0 = Infinity, Y0 = Infinity, X1 = -Infinity, Y1 = -Infinity;
+      o.meta = meta; o.byCode = {}; o.feats = [];
+      geo.features.forEach(function(f){
+        if(!f.geometry) return;
+        var p = new Path2D(), x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+        f.geometry.coordinates.forEach(function(poly){
+          poly.forEach(function(ring){
+            for(var k = 0; k < ring.length; k++){
+              var xy = naarRD(ring[k][0], ring[k][1]), x = xy[0], y = xy[1];
+              if(k === 0) p.moveTo(x, y); else p.lineTo(x, y);
+              if(x < x0) x0 = x; if(x > x1) x1 = x; if(y < y0) y0 = y; if(y > y1) y1 = y;
+            }
+            p.closePath();
+          });
+        });
+        var c = f.properties.code, ft = { c:c, i:idx[c], p:p, b:[x0, y0, x1, y1] };
+        o.byCode[c] = ft;
+        o.feats.push(ft);
+        if(x0 < X0) X0 = x0; if(y0 < Y0) Y0 = y0; if(x1 > X1) X1 = x1; if(y1 > Y1) Y1 = y1;
+      });
+      o.bbox = o.feats.length ? [X0, Y0, X1, Y1] : null;      /* NL-totaal: geen eigen kaartvlak */
       return o;
     });
   return o.p;
@@ -633,13 +659,16 @@ function kies(laag, code, zoomNaar){
   kerncijfers(m, i);
   if(i < 0){ PROF = null; $("pWarn").innerHTML = '<div class="warn">Geen profielgegevens voor dit gebied.</div>'; tekenProfiel(); return; }
   var nr = ++reqNr;
-  laad("api/profiel?laag=" + laag + "&code=" + encodeURIComponent(code)).then(function(r){ return r.arrayBuffer(); })
-    .then(function(buf){
+  /* één bestand per gebied: af en inv in kWh per kwartier, gas in m³ per uur, null = geen gegevens */
+  laad("data/series/" + laag + "/" + encodeURIComponent(code) + ".json").then(function(r){ return r.json(); })
+    .then(function(j){
       if(nr !== reqNr) return;
-      var a = new Float32Array(buf), ne = TIJD.elk.n, ng = TIJD.gas.n;
-      var af = new Float32Array(ne), inv = new Float32Array(ne);
-      for(var k = 0; k < ne; k++){ af[k] = a[k] * 4; inv[k] = a[ne + k] * 4; }   /* kWh per kwartier -> kW */
-      PROF = { af:af, inv:inv, gas:a.slice(2 * ne, 2 * ne + ng), cache:{}, sprong:m.stats.gsprong[i] };
+      var ne = TIJD.elk.n, ng = TIJD.gas.n, k;
+      var af = new Float32Array(ne), inv = new Float32Array(ne), gas = new Float32Array(ng);
+      var num = function(v){ return v === null ? NaN : v; };
+      for(k = 0; k < ne; k++){ af[k] = num(j.af[k]) * 4; inv[k] = num(j.inv[k]) * 4; }   /* kWh per kwartier -> kW */
+      for(k = 0; k < ng; k++) gas[k] = num(j.gas[k]);
+      PROF = { af:af, inv:inv, gas:gas, cache:{}, sprong:m.stats.gsprong[i] };
       CH.reset();
       tekenProfiel();
       teken();
@@ -1073,7 +1102,7 @@ matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function()
 var START = leesHash();
 zetSeg("maat", "maat", S.maat);
 
-laad("data/tijd.json").then(function(r){ return r.json(); }).then(function(t){
+laad("data/time.json").then(function(r){ return r.json(); }).then(function(t){
   t.elk.t0 = Date.parse(t.elk.start_utc); t.gas.t0 = Date.parse(t.gas.start_utc);
   TIJD = t;
   DAG.elk = dagIndex(t.elk.t0, 900000, t.elk.n);
@@ -1092,7 +1121,7 @@ laad("data/tijd.json").then(function(r){ return r.json(); }).then(function(t){
   });
 }).catch(function(e){
   $("laden").hidden = false;
-  $("laden").textContent = "Kon de data niet laden (" + e.message + "). Draai build_data.py en start serve.py.";
+  $("laden").textContent = "Kon de data niet laden (" + e.message + "). Lokaal: draai build_data.py en split_data.py, en start serve.py.";
 });
 })();
 </script>
