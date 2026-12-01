@@ -193,7 +193,7 @@ def voorblad(gebieden, met_nl, datum):
         "Per gebied zes weergaven: uurprofiel over het hele jaar, dagpiek en belastingduurkromme, voor elektriciteit en gas.",
         "Elektriciteit: afname boven de nul, invoeding onder de nul. Gas in m³ per uur.",
         "Bron: Energiegebiedsprofielen per buurt van de netbeheerders (data.partnersinenergie.nl), 1 okt 2025 – 30 sep 2026.",
-        "Grootverbruik is gemeten; kleinverbruik is berekend uit jaarvolumes per aansluiting × standaard profielfracties.",
+        "Grootverbruik is gemeten. Kleinverbruik: jaarvolume per aansluiting × profielfracties van het netgebied (dagvorm niet lokaal gemeten).",
         "Gemeenten, RES-regio's en provincies zijn de som van hun buurten per kwartier; hun piek is de gelijktijdige piek.",
         "Let op: gas vóór 1 juni 2026 is in buurten met veel grootverbruik in de bron te hoog (sprong op gasdag 1 juni).",
         "Waar dat speelt staat in het paneel een waarschuwing en in de grafiek een gestippelde lijn.",
